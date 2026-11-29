@@ -213,6 +213,57 @@ Para controlar la demo manualmente, usa `--scenario normal`, `--scenario mobile-
 
 Selecciona **Histórico** en Operaciones para consultar el periodo fijo de la guía. Si reutilizas un warehouse anterior a este cambio, ejecuta `python -m tnr init` con su configuración para agregar la tabla de sesiones de los cierres. Puedes volver a cerrar una ventana antigua desde Bronze para reconstruir su conjunto exacto de sesiones.
 
+### Demo en Google Compute Engine
+
+El archivo `compose.yaml` ejecuta los dos dashboards, el receptor privado y el simulador en una VM. La primera ejecución carga las fuentes docentes, publica el mart comercial y prepara el panel de stock. SQLite, Bronze y Parquet viven en un volumen Docker que se conserva al detener la VM. El dashboard escucha en el puerto 8050 de la interfaz local de la VM.
+
+En un proyecto con facturación habilitada y una red que permita tu acceso SSH, crea una VM Debian. Ajusta el proyecto y la zona a tu cuenta. El script de inicio instala Docker y Compose.
+
+```bash
+TNR_PROJECT=mi-proyecto
+TNR_ZONE=us-central1-a
+TNR_VM=tnr-demo
+
+gcloud services enable compute.googleapis.com --project="$TNR_PROJECT"
+gcloud compute instances create "$TNR_VM" --project="$TNR_PROJECT" --zone="$TNR_ZONE" \
+  --machine-type=e2-small --image-family=debian-13 --image-project=debian-cloud \
+  --boot-disk-type=pd-standard --boot-disk-size=20GB --no-service-account --no-scopes \
+  --metadata-from-file=startup-script=deploy/gce-startup.sh
+```
+
+Desde la raíz del repositorio, envía los archivos de la aplicación. El archivo excluye las bases locales y sus salidas regenerables.
+
+```bash
+TNR_BUNDLE=$(mktemp)
+tar -czf "$TNR_BUNDLE" --exclude='data/bronze' --exclude='data/parquet' \
+  --exclude='data/ventas_origen.sqlite*' --exclude='__pycache__' --exclude='*.egg-info' \
+  .dockerignore Dockerfile compose.yaml pyproject.toml requirements.txt deploy src sql data
+gcloud compute scp "$TNR_BUNDLE" "$TNR_VM:tnr-demo.tar.gz" --project="$TNR_PROJECT" --zone="$TNR_ZONE"
+gcloud compute ssh "$TNR_VM" --project="$TNR_PROJECT" --zone="$TNR_ZONE" \
+  --command='mkdir -p tnr-demo && tar -xzf tnr-demo.tar.gz -C tnr-demo && cd tnr-demo && sudo docker compose build bootstrap && sudo docker compose up -d --wait'
+```
+
+Para acceso privado, deja abierto este túnel y visita `http://127.0.0.1:8050/comercial` o `http://127.0.0.1:8050/operaciones`. Si tu red usa IAP, agrega `--tunnel-through-iap` a las llamadas `gcloud compute ssh` y `scp`.
+
+```bash
+gcloud compute ssh "$TNR_VM" --project="$TNR_PROJECT" --zone="$TNR_ZONE" \
+  -- -N -L 8050:127.0.0.1:8050
+```
+
+Para publicar en un dominio propio, asigna una IP externa estática a la VM, configura el registro DNS `A` del dominio o subdominio hacia esa IP y habilita TCP 80 y 443 para esta VM. Dentro de `tnr-demo`, agrega `TNR_PUBLIC_DOMAIN=dashboard.ejemplo.cl` al archivo `.env` y arranca Caddy. Caddy obtiene el certificado HTTPS y publica `/comercial` y `/operaciones`. El receptor de eventos permanece en la red interna de Compose.
+
+```bash
+sudo docker compose up -d website
+sudo docker compose logs --tail=30 website
+```
+
+Detén la VM después de la demo y vuelve a iniciarla cuando la necesites. Docker inicia los servicios al volver a encenderla. Para revisar su estado, usa `sudo docker compose ps` en `tnr-demo` dentro de la VM.
+
+```bash
+gcloud compute instances stop "$TNR_VM" --project="$TNR_PROJECT" --zone="$TNR_ZONE"
+gcloud compute instances start "$TNR_VM" --project="$TNR_PROJECT" --zone="$TNR_ZONE"
+```
+
 ## 9. Etapas del pipeline
 
 ### 9.1 Contratos comunes

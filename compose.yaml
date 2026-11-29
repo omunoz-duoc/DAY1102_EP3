@@ -1,0 +1,80 @@
+x-app: &app
+  image: tnr-demo:local
+  build: .
+  init: true
+  logging:
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-storage: &storage
+  volumes:
+    - warehouse:/var/lib/tnr
+  environment:
+    TNR_WAREHOUSE_PATH: /var/lib/tnr/warehouse.sqlite
+    TNR_BRONZE_DIR: /var/lib/tnr/bronze
+    TNR_PARQUET_DIR: /var/lib/tnr/parquet
+    TNR_SOURCE_DB: /var/lib/tnr/ventas_origen.sqlite
+
+services:
+  bootstrap:
+    <<: [*app, *storage]
+    command: [python, -m, deploy.bootstrap]
+
+  receiver:
+    <<: [*app, *storage]
+    command: [gunicorn, --workers, "1", --threads, "2", --bind, "0.0.0.0:8765", "tnr.apps.receptor:create_app()"]
+    restart: unless-stopped
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8765/salud', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  dashboard:
+    <<: [*app, *storage]
+    command: [gunicorn, --workers, "1", --threads, "4", --bind, "0.0.0.0:8050", "deploy.wsgi:dashboard"]
+    restart: unless-stopped
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${TNR_DASH_PORT:-8050}:8050"
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8050/_dash-layout', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  simulator:
+    <<: *app
+    command: [python, -m, tnr, simulate, web, --url, "http://receiver:8765/eventos", --interval, "${TNR_DEMO_INTERVAL:-1}"]
+    restart: unless-stopped
+    depends_on:
+      receiver:
+        condition: service_healthy
+
+  website:
+    profiles: [website]
+    image: caddy:2.11.9-alpine
+    environment:
+      TNR_PUBLIC_DOMAIN: "${TNR_PUBLIC_DOMAIN:-localhost}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - website-data:/data
+      - website-config:/config
+    restart: unless-stopped
+    depends_on:
+      dashboard:
+        condition: service_healthy
+
+volumes:
+  warehouse:
+  website-data:
+  website-config:

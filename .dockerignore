@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!pyproject.toml
+!requirements.txt
+!src/
+!src/**
+!sql/
+!sql/**
+!data/
+!data/**
+!deploy/
+!deploy/*.py
+**/__pycache__/
+**/*.egg-info/
+data/bronze/
+data/parquet/
+data/ventas_origen.sqlite*
