@@ -20,6 +20,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("init", help="Crear directorios y esquema SQL")
 
+    ext = sub.add_parser("external", help="Snapshots oficiales y validación comercial")
+    ext_actions = ext.add_subparsers(dest="action", required=True)
+    for action in ("init", "ingest", "verify"):
+        command = ext_actions.add_parser(action)
+        command.add_argument("--warehouse", type=Path, required=True)
+        if action == "ingest":
+            command.add_argument("source", choices=("geo", "censo", "calendario", "clima"))
+            command.add_argument("--corte")
+            command.add_argument("--desde")
+            command.add_argument("--solape", type=int, default=21)
+            command.add_argument("--reproceso", action="store_true")
+        elif action == "verify":
+            command.add_argument("--corte", required=True)
+
     intelligence = sub.add_parser("intelligence", help="Adquisición comercial desde el simulador")
     actions = intelligence.add_subparsers(dest="action", required=True)
     for action in ("init", "full", "incremental", "backfill", "replay", "export"):
@@ -80,6 +94,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.cmd == "external":
+        from sqlalchemy.exc import SQLAlchemyError
+        from tnr.ingest.external import AcquisitionError
+
+        try:
+            _print(tasks.external(**{k: v for k, v in vars(args).items() if k != "cmd"}))
+        except (OSError, ValueError, KeyError, AcquisitionError, SQLAlchemyError) as exc:
+            print(f"External: {exc}", file=sys.stderr)
+            return 1
+        return 0
     if args.cmd == "intelligence":
         from sqlite3 import Error
 

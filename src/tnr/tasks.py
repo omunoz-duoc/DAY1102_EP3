@@ -97,6 +97,36 @@ def intelligence(action: str, warehouse: Path, *, source: Path | None = None,
     return loaders[action](isolated, source, manifest or source.with_name("manifiesto.json"), **options)
 
 
+def external(action: str, warehouse: Path, *, source: str | None = None, corte: str | None = None,
+             desde: str | None = None, solape: int = 21, reproceso: bool = False,
+             cfg: Config | None = None) -> dict[str, Any]:
+    from dataclasses import replace
+    from datetime import date
+    from pathlib import Path
+    from tnr.ingest import external as pipeline
+
+    warehouse = Path(warehouse).resolve(strict=True)
+    base = cfg or Config.from_env()
+    isolated = replace(base, warehouse_path=warehouse, bronze_dir=warehouse.parent / "bronze",
+                       parquet_dir=warehouse.parent / "parquet")
+    if action == "init":
+        pipeline.init(isolated)
+        return {"warehouse": str(warehouse), "migracion": 4}
+    if action == "verify":
+        return pipeline.verify(isolated, date.fromisoformat(corte))
+    adapter = pipeline.SOURCES[source]
+    if source == "clima":
+        if corte is None and not reproceso:
+            raise ValueError("Clima requiere --corte para fijar el límite de adquisición")
+        instance = adapter(date.fromisoformat(corte) if corte else None,
+                           desde=date.fromisoformat(desde) if desde else None, overlap=solape)
+    else:
+        if corte or desde:
+            raise ValueError("--corte y --desde solo aplican a clima")
+        instance = adapter()
+    return pipeline.ingest(isolated, instance, reproceso=reproceso)
+
+
 def recover_web(cfg: Config | None = None) -> dict[str, Any]:
     from tnr.ingest.web_stream import WebStreamReceiver
     receiver = WebStreamReceiver(cfg or Config.from_env())

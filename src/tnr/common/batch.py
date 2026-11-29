@@ -127,6 +127,11 @@ def run_batch(source: BatchSource, cfg: Config, *, force: bool = False, reproces
 
     result = LoadResult(run_id=run_id, fuente=fuente, estado="en_proceso", sha256=sha, bronze_path=str(bronze))
     try:
+        if getattr(source, "verify_bronze", False):
+            archived = json.loads((bronze / "_manifest.json").read_bytes())
+            for name, checksum in archived["archivos"].items():
+                if Path(name).name != name or hashlib.sha256((bronze / name).read_bytes()).hexdigest() != checksum:
+                    raise ValueError(f"Huella Bronze inválida: {name}")
         # 2. Staging: extraer, deduplicar, normalizar
         raws = list(source.extract(cfg, bronze))
         dedup = source.deduplicate(raws)
@@ -140,6 +145,23 @@ def run_batch(source: BatchSource, cfg: Config, *, force: bool = False, reproces
         result.excluidos = len(dedup.exclusions)
         result.revision = len(dedup.reviews)
         result.rechazados = len(rejections)
+
+        # Los snapshots completos pueden exigir un quórum antes de publicar.
+        # Conservar el diagnóstico de calidad incluso si se rechaza el lote.
+        gate = getattr(source, "validate_batch", None)
+        if gate is not None:
+            try:
+                gate(raws, silver)
+            except ValueError as exc:
+                with engine.begin() as conn:
+                    evidence = rejections or [Rejection("_manifest.json", None, "LOTE_INCOMPLETO", str(exc))]
+                    _insert_many(conn, "INSERT INTO etl_rechazos(run_id,fuente,ref_bronze,id_registro,motivo,detalle)"
+                                 " VALUES (:run,:f,:ref,:key,:motivo,:detalle)",
+                                 [{"run": run_id, "f": fuente, "ref": r.ref, "key": r.key,
+                                   "motivo": r.motivo, "detalle": r.detalle} for r in evidence])
+                    conn.execute(text("UPDATE etl_runs SET n_recibidos=:n,n_rechazados=:r WHERE run_id=:id"),
+                                 {"n": len(raws), "r": len(rejections), "id": run_id})
+                raise
 
         # 3. Publicar Silver + control + estado del lote en una sola transacción
         with engine.begin() as conn:
@@ -181,7 +203,11 @@ def run_batch(source: BatchSource, cfg: Config, *, force: bool = False, reproces
 
         # 4. Snapshot Parquet de la tabla publicada
         with engine.begin() as conn:
-            result.parquet_path = export_parquet(cfg, conn, source.silver_table, "silver", run_id)
+            if getattr(source, "export_by_run", False):
+                result.parquet_path = export_parquet(cfg, conn, source.silver_table, "silver", run_id,
+                                                    "WHERE run_id = :run", {"run": run_id})
+            else:
+                result.parquet_path = export_parquet(cfg, conn, source.silver_table, "silver", run_id)
             conn.execute(text("UPDATE etl_runs SET parquet_path = :p WHERE run_id = :r"),
                          {"p": result.parquet_path, "r": run_id})
     except Exception:
