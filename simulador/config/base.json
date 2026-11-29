@@ -1,0 +1,95 @@
+{
+  "config_version": "1.0.0",
+  "contract_version": "1.0.0",
+  "scenario_id": "base",
+  "dataset_id": "tnr-sintetico-2026-v1",
+  "origen_datos": "sintetico_2026",
+  "seed": 20261128,
+  "allocation_mode": "isolated_warehouse",
+  "calendar": {
+    "business_start_inclusive": "2026-01-01",
+    "business_end_inclusive": "2026-11-28",
+    "availability_end_exclusive_utc": "2026-11-29T03:00:00.000Z",
+    "timezone": "America/Santiago",
+    "expected_calendar_days": 332,
+    "comparison": {
+      "years": [2025, 2026],
+      "months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      "first_day_of_month": 1,
+      "last_day_of_month": 28,
+      "expected_days_per_year": 308
+    }
+  },
+  "calibration_reference": {
+    "year": 2025,
+    "jan_nov_confirmed_by_month": [2556, 2300, 2580, 2600, 2950, 2928, 2944, 2725, 3043, 3223, 3994],
+    "jan_nov_observed_days_by_month": [28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],
+    "jan_nov_confirmed_total": 31843,
+    "annual_confirmed": 36641,
+    "annual_online_confirmed": 12337,
+    "annual_anonymous_confirmed": 1849,
+    "baseline_customer_count": 2501
+  },
+  "reservations": {
+    "sales": {"prefix": "V", "digits": 6, "first": 100000, "last": 299999},
+    "orders": {"prefix": "PED-", "suffix_from": "sales"},
+    "shipments": {"prefix": "DSP-", "digits": 4, "first": 1000, "last": 9999},
+    "credit_notes": {"prefix": "NC-", "digits": 4, "first": 1000, "last": 9999},
+    "service_orders": {"prefix": "ST-", "digits": 4, "first": 1000, "last": 9999},
+    "optional_crm_records": {"prefix": "CRM-S", "digits": 5, "first": 10000, "last": 29999}
+  },
+  "canonical": {
+    "sales": {
+      "confirmed_target": 40000,
+      "confirmed_band_inclusive": [39200, 40800],
+      "pending_target": 60,
+      "cancelled_target": 40,
+      "month_weight_method": "historical_daily_intensity_times_simulated_days",
+      "month_share_tolerance_bps": 150,
+      "online_target_bps": 3500,
+      "online_band_bps_inclusive": [3100, 3900],
+      "anonymous_target_bps": 500,
+      "anonymous_band_bps_inclusive": [300, 800],
+      "category_target_bps": {
+        "Accesorios": 2299,
+        "Audio": 1556,
+        "Computación": 1125,
+        "Gaming": 1001,
+        "Smart Home": 1932,
+        "Telefonía": 2087
+      },
+      "category_tolerance_bps": 300,
+      "virtual_store_id": "T18"
+    },
+    "customers": {
+      "new_target": 800,
+      "new_band_inclusive": [720, 880],
+      "existing_inactive_target_bps": 2000,
+      "existing_inactive_band_bps_inclusive": [1700, 2300],
+      "buyer_repeat_min_bps": 6500,
+      "identity_basis": "approved_versioned_opaque_bridge"
+    },
+    "secondary_records": {
+      "denominator": "confirmed_sales",
+      "shipments_target_bps": 20,
+      "credit_notes_target_bps": 15,
+      "service_orders_target_bps": 10,
+      "cross_dataset_children_enabled": false
+    },
+    "state_revisions": {
+      "pending_to_confirmed_target_bps_of_confirmed": 100,
+      "pending_to_cancelled_target_bps_of_cancelled": 10000,
+      "service_orders_eventually_closed_target_bps": 6500
+    },
+    "product_store_master": "reuse_2025_reference",
+    "external_signal_effects_enabled": false
+  },
+  "delivery": {
+    "stream_id": "base",
+    "watermark_field": "change_seq",
+    "late": {"enabled": false},
+    "duplicates": {"enabled": false},
+    "quality": {"enabled": false},
+    "recovery": {"enabled": false}
+  }
+}

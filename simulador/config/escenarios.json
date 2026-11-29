@@ -1,0 +1,122 @@
+{
+  "config_version": "1.0.0",
+  "base": "base.json",
+  "composition": {
+    "mode": "one_scenario_at_a_time",
+    "merge": "recursive_objects_replace_scalars_and_arrays",
+    "allocation_mode": "isolated_warehouse",
+    "rates_unit": "basis_points"
+  },
+  "scenarios": {
+    "crecimiento": {
+      "layer": "canonical",
+      "overrides": {
+        "canonical": {
+          "sales": {"confirmed_target": 48000, "confirmed_band_inclusive": [47040, 48960]}
+        }
+      },
+      "acceptance": "Aumento del 20% respecto del objetivo base. Mantener las demás bandas de mezcla."
+    },
+    "cambio_canal": {
+      "layer": "canonical",
+      "overrides": {
+        "canonical": {
+          "sales": {"online_target_bps": 4300, "online_band_bps_inclusive": [4000, 4600]}
+        }
+      },
+      "acceptance": "Crece la participación Online con volumen dentro de banda base. T18 permanece exclusivamente Online."
+    },
+    "inactividad": {
+      "layer": "canonical",
+      "overrides": {
+        "canonical": {
+          "customers": {
+            "existing_inactive_target_bps": 3500,
+            "existing_inactive_band_bps_inclusive": [3200, 3800]
+          }
+        }
+      },
+      "acceptance": "Aumenta la inactividad en clientes elegibles preexistentes. Se conservan sus identidades y se mantiene el volumen base."
+    },
+    "tardios": {
+      "layer": "delivery",
+      "overrides": {
+        "delivery": {
+          "stream_id": "tardios",
+          "late": {
+            "enabled": true,
+            "rate_bps": 100,
+            "population": "eligible_confirmed_sales_changes",
+            "delay_days_inclusive": [1, 14],
+            "allow_child_before_parent": true,
+            "exercise_post_cutoff_delivery": true
+          }
+        }
+      },
+      "acceptance": "Los cambios tardíos se capturan por secuencia. La fecha de negocio permanece. Verificar el corte base y el corte posterior de drenaje."
+    },
+    "duplicados": {
+      "layer": "delivery",
+      "overrides": {
+        "delivery": {
+          "stream_id": "duplicados",
+          "duplicates": {
+            "enabled": true,
+            "rate_bps": 50,
+            "population": "eligible_canonical_change_deliveries",
+            "kind": "same_key_revision_payload_new_change_seq",
+            "repeat_delivery_batch": true
+          }
+        }
+      },
+      "acceptance": "Reenvíos por cambio y por entrega se trazan por separado. El estado vigente y su conteo no crecen."
+    },
+    "calidad": {
+      "layer": "delivery",
+      "overrides": {
+        "delivery": {
+          "stream_id": "calidad",
+          "quality": {
+            "enabled": true,
+            "rate_bps": 20,
+            "population": "eligible_canonical_change_deliveries",
+            "mode": "supplemental_faulty_deliveries",
+            "ensure_at_least_one_of_each_case": true,
+            "cases": [
+              "invalid_business_date",
+              "nonpositive_unit_price",
+              "invalid_quantity",
+              "missing_parent",
+              "same_revision_conflicting_payload_after_valid"
+            ]
+          }
+        }
+      },
+      "acceptance": "Cada caso tiene una disposición verificable de rechazo, pendiente o revisión. El estado válido canónico sigue recuperable."
+    },
+    "recuperacion": {
+      "layer": "delivery",
+      "overrides": {
+        "delivery": {
+          "stream_id": "recuperacion",
+          "recovery": {
+            "enabled": true,
+            "batch_to_interrupt": 2,
+            "target_changes_per_batch": 1000,
+            "exercise_separately": ["after_bronze_before_commit", "after_commit_before_ack"]
+          }
+        }
+      },
+      "acceptance": "Reanudar cada fallo por separado converge al estado y al cursor esperados. El escenario se ejecuta en el arnés de prueba."
+    },
+    "alto_volumen": {
+      "layer": "canonical",
+      "overrides": {
+        "canonical": {
+          "sales": {"confirmed_target": 120000, "confirmed_band_inclusive": [117600, 122400]}
+        }
+      },
+      "acceptance": "Validar cupo de la reserva por entidad con el extremo superior de la banda y evaluar tiempos, paginación y paridad del resultado."
+    }
+  }
+}
