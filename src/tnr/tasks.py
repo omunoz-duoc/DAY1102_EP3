@@ -69,6 +69,34 @@ def publish_comercial(corte: str | None = None, cfg: Config | None = None) -> di
     return _publish(cfg, corte or cfg.corte)
 
 
+def intelligence(action: str, warehouse: Path, *, source: Path | None = None,
+                 manifest: Path | None = None, reference: Path | None = None,
+                 through_seq: int | None = None, page_size: int = 1000,
+                 start: str | None = None, end: str | None = None,
+                 delivery_id: str | None = None, run_id: str | None = None,
+                 cfg: Config | None = None) -> dict[str, Any]:
+    from dataclasses import replace
+    from tnr.ingest import intelligence as pipeline
+
+    warehouse = warehouse.resolve()
+    base = cfg or Config.from_env()
+    if warehouse == base.warehouse_path.resolve():
+        raise ValueError("Intelligence requiere un destino explícito distinto del warehouse activo")
+    isolated = replace(base, warehouse_path=warehouse, bronze_dir=warehouse.parent / "bronze",
+                       parquet_dir=warehouse.parent / "parquet")
+    if action == "init":
+        return pipeline.initialize(isolated, reference)
+    if action == "replay":
+        return pipeline.replay(isolated, delivery_id)
+    if action == "export":
+        return pipeline.export_pending(isolated, run_id=run_id)
+    options = {"until": through_seq, "page_size": page_size}
+    if action == "backfill":
+        options.update(start=start, end=end)
+    loaders = {"full": pipeline.full, "incremental": pipeline.incremental, "backfill": pipeline.backfill}
+    return loaders[action](isolated, source, manifest or source.with_name("manifiesto.json"), **options)
+
+
 def recover_web(cfg: Config | None = None) -> dict[str, Any]:
     from tnr.ingest.web_stream import WebStreamReceiver
     receiver = WebStreamReceiver(cfg or Config.from_env())

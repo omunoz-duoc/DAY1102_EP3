@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
 
 from tnr import tasks
 
@@ -18,6 +19,27 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("init", help="Crear directorios y esquema SQL")
+
+    intelligence = sub.add_parser("intelligence", help="Adquisición comercial desde el simulador")
+    actions = intelligence.add_subparsers(dest="action", required=True)
+    for action in ("init", "full", "incremental", "backfill", "replay", "export"):
+        command = actions.add_parser(action)
+        command.add_argument("--warehouse", required=True, type=Path)
+        if action == "init":
+            command.add_argument("--reference", required=True, type=Path)
+        elif action == "replay":
+            command.add_argument("--entrega", dest="delivery_id", required=True)
+        elif action == "export":
+            command.add_argument("--retry", action="store_true", help="Exportar trabajos pendientes o fallidos")
+            command.add_argument("--run-id")
+        else:
+            command.add_argument("--source", required=True, type=Path)
+            command.add_argument("--manifest", type=Path)
+            command.add_argument("--through-seq", type=int)
+            command.add_argument("--page-size", type=int, default=1000)
+            if action == "backfill":
+                command.add_argument("--from", dest="start", required=True)
+                command.add_argument("--to", dest="end", required=True)
 
     ing = sub.add_parser("ingest", help="Ingerir una fuente a Bronze y Silver")
     ing.add_argument("fuente", choices=tasks.FUENTES)
@@ -58,6 +80,17 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.cmd == "intelligence":
+        from sqlite3 import Error
+
+        arguments = {k: v for k, v in vars(args).items() if k not in ("cmd", "retry")}
+        try:
+            result = tasks.intelligence(**arguments)
+        except (OSError, ValueError, KeyError, Error) as exc:
+            print(f"Intelligence: {exc}", file=sys.stderr)
+            return 1
+        _print(result)
+        return int(any(item["estado"] == "fallido" for item in result.get("exportaciones", ())))
     try:
         if args.cmd == "init":
             _print(tasks.init())
