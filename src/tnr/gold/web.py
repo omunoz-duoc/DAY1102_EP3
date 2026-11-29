@@ -10,20 +10,19 @@ from sqlalchemy import text
 
 from tnr.common.batch import export_parquet, new_run_id
 from tnr.common.contracts import SilverRecord
-from tnr.common.db import get_engine
-from tnr.common.eventos_web import normalize_evento
+from tnr.common.db import get_engine, get_read_engine
+from tnr.common.eventos_web import normalize_evento, parse_ts
 from tnr.common.tipos import to_utc_iso, utc_now_iso
 from tnr.config import Config
 from tnr.ingest.web_stream import iter_recepciones
 
-VERSION_REGLAS = "checkout_minuto.v1"
+VERSION_REGLAS = "checkout_minuto.v2"
 
 
 def _minuto_utc(minuto: str, tz: str) -> datetime:
-    dt = datetime.fromisoformat(minuto.replace("Z", "+00:00"))
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=ZoneInfo(tz))
-    dt = dt.astimezone(timezone.utc)
+    dt, _ = parse_ts(minuto, tz)
+    if dt is None:
+        raise ValueError(f"Fecha y hora inválidas: {minuto or 'campo vacío'}")
     if dt.second or dt.microsecond:
         raise ValueError("El minuto debe empezar en el segundo 0")
     return dt
@@ -34,8 +33,11 @@ def close_minute(cfg: Config, minuto: str, corte_ingesta: str | None = None) -> 
     fin = inicio + timedelta(minutes=1)                       # [inicio, fin)
     key = to_utc_iso(inicio)[:16] + ":00Z"
     corte = corte_ingesta or utc_now_iso()
-    if corte_ingesta and not corte_ingesta.endswith("Z"):
-        corte = to_utc_iso(datetime.fromisoformat(corte_ingesta))
+    if corte_ingesta:
+        instante, _ = parse_ts(corte_ingesta, cfg.tz)
+        if instante is None:
+            raise ValueError(f"Corte de ingesta inválido: {corte_ingesta}")
+        corte = to_utc_iso(instante)
 
     # 1. Releer Bronze hasta el corte y aplicar las reglas compartidas
     leidas, validos = 0, {}
@@ -108,6 +110,11 @@ def close_minute(cfg: Config, minuto: str, corte_ingesta: str | None = None) -> 
             " ts_ultimo_evento_tardio = excluded.ts_ultimo_evento_tardio"),
             {"m": key, "e": "reproceso_pendiente" if tardios else "cerrada", "v": version, "c": corte, "t": ts,
              "r": run_id, "n": leidas, "tt": tardios})
+        conn.execute(text("DELETE FROM gold_checkout_sesiones WHERE minuto_utc = :m"), {"m": key})
+        sesiones = {sesion for a in agg.values() for sesion in a["sesiones"]}
+        if sesiones:
+            conn.execute(text("INSERT INTO gold_checkout_sesiones (minuto_utc, id_sesion) VALUES (:m, :s)"),
+                         [{"m": key, "s": sesion} for sesion in sorted(sesiones)])
         path = export_parquet(cfg, conn, "gold_mart_checkout_minuto", "gold", run_id,
                               "WHERE minuto_utc = :m", {"m": key})
         conn.execute(text("UPDATE etl_runs SET parquet_path = :p WHERE run_id = :r"), {"p": path, "r": run_id})
@@ -121,26 +128,60 @@ def close_minute(cfg: Config, minuto: str, corte_ingesta: str | None = None) -> 
             "estado_ventana": "reproceso_pendiente" if tardios else "cerrada", "parquet_path": path}
 
 
-def leer_serving(cfg: Config, desde: str, hasta: str) -> dict[str, Any]:
+def rango_en_vivo(ahora: datetime, minutos: int = 10) -> tuple[str, str]:
+    """Incluye el minuto actual (incompleto) y los minutos anteriores, según el reloj UTC."""
+    fin = ahora.astimezone(timezone.utc).replace(second=0, microsecond=0) + timedelta(minutes=1)
+    return (fin - timedelta(minutes=minutos)).isoformat(), fin.isoformat()
+
+
+def consultar_checkout(cfg: Config, desde: str, hasta: str) -> dict[str, Any]:
     """Tasa global del intervalo [desde, hasta): suma errores e intentos antes de dividir.
     Sesiones únicas con COUNT(DISTINCT id_sesion) sobre el intervalo completo."""
     lo = to_utc_iso(_minuto_utc(desde, cfg.tz))
     hi = to_utc_iso(_minuto_utc(hasta, cfg.tz))
-    with get_engine(cfg.warehouse_path).connect() as conn:
+    if lo >= hi:
+        raise ValueError("Hasta debe ser posterior a Desde.")
+    params = {"lo": lo, "hi": hi}
+    with get_read_engine(cfg.warehouse_path).connect() as conn:
+        # Una lectura consistente aun si el receptor o un cierre publica entre consultas.
+        conn.exec_driver_sql("BEGIN")
         filas = [dict(r) for r in conn.execute(text(
             "SELECT * FROM serving_checkout_minuto WHERE minuto_utc >= :lo AND minuto_utc < :hi"
-            " ORDER BY minuto_utc, dispositivo"), {"lo": lo, "hi": hi}).mappings()]
+            " ORDER BY minuto_utc, dispositivo"), params).mappings()]
+        # Los cierres v1 no materializaban sesiones. Para ellos se consulta Silver hasta el corte registrado.
         sesiones = conn.execute(text(
-            "SELECT COUNT(DISTINCT id_sesion) FROM silver_eventos_web WHERE tipo = 'checkout_request'"
-            " AND codigo_http BETWEEN 500 AND 599 AND ts_evento >= :lo AND ts_evento < :hi"),
-            {"lo": lo, "hi": hi}).scalar_one()
+            """
+            SELECT COUNT(DISTINCT id_sesion) FROM (
+                SELECT id_sesion FROM gold_checkout_sesiones WHERE minuto_utc >= :lo AND minuto_utc < :hi
+                UNION ALL
+                SELECT e.id_sesion
+                FROM silver_eventos_web e
+                LEFT JOIN ctl_ventanas_web w ON w.minuto_utc = substr(e.ts_evento, 1, 16) || :fin_minuto
+                LEFT JOIN etl_runs r ON r.run_id = w.run_id
+                WHERE e.tipo = 'checkout_request' AND e.codigo_http BETWEEN 500 AND 599
+                  AND e.ts_evento >= :lo AND e.ts_evento < :hi
+                  AND (w.minuto_utc IS NULL OR (r.version_esquema = 'checkout_minuto.v1'
+                       AND e.origen = 'stream' AND e.ts_ingesta <= w.corte_ingesta))
+            )
+            """), {**params, "fin_minuto": ":00Z"}).scalar_one()
+        ultima_recepcion = conn.execute(text(
+            "SELECT MAX(ts_ingesta) FROM silver_eventos_web WHERE origen = 'stream' AND tipo = 'checkout_request'"
+            " AND codigo_http BETWEEN 100 AND 599 AND ts_evento >= :lo AND ts_evento < :hi"), params).scalar_one()
     intentos = sum(f["intentos"] for f in filas)
     errores = sum(f["errores_5xx"] for f in filas)
     lat_n = sum(f["latencia_n"] for f in filas)
-    zone = ZoneInfo(cfg.tz)
-    for f in filas:   # hora local al servir
-        f["minuto_local"] = datetime.fromisoformat(f["minuto_utc"].replace("Z", "+00:00")).astimezone(zone).isoformat()
     return {"desde": desde, "hasta": hasta, "intentos": intentos, "errores_5xx": errores,
-            "tasa_error": round(errores / intentos, 6) if intentos else None,
-            "latencia_promedio_ms": round(sum(f["latencia_suma_ms"] or 0 for f in filas) / lat_n, 1) if lat_n else None,
-            "sesiones_afectadas": sesiones, "filas": filas}
+            "tasa_error": errores / intentos if intentos else None,
+            "latencia_promedio_ms": sum(f["latencia_suma_ms"] or 0 for f in filas) / lat_n if lat_n else None,
+            "sesiones_afectadas": sesiones, "ultima_recepcion": ultima_recepcion, "filas": filas}
+
+
+def leer_serving(cfg: Config, desde: str, hasta: str) -> dict[str, Any]:
+    resultado = consultar_checkout(cfg, desde, hasta)
+    zone = ZoneInfo(cfg.tz)
+    for f in resultado["filas"]:
+        f["minuto_local"] = datetime.fromisoformat(f["minuto_utc"].replace("Z", "+00:00")).astimezone(zone).isoformat()
+    for campo, decimales in (("tasa_error", 6), ("latencia_promedio_ms", 1)):
+        if resultado[campo] is not None:
+            resultado[campo] = round(resultado[campo], decimales)
+    return resultado

@@ -139,7 +139,7 @@ warehouse.sqlite              Silver + Gold + Serving + control  (generado, no v
 ```bash
 uv venv && source .venv/bin/activate   # o: python -m venv .venv
 uv pip install -e ".[dev]"             # o: pip install -e ".[dev]"; versiones probadas en requirements.txt
-python -m pytest                        # 46 pruebas de aceptación
+python -m pytest
 ```
 
 Variables de entorno opcionales: `TNR_INPUT_DIR`, `TNR_BRONZE_DIR`, `TNR_PARQUET_DIR`, `TNR_WAREHOUSE_PATH`, `TNR_POSTVENTA_URL` (por defecto `http://127.0.0.1:8766/ordenes`), `TNR_WEB_URL` (por defecto `http://127.0.0.1:8765/eventos`), `TNR_TZ`, `TNR_CORTE`, `TNR_SIM_INICIO` y `TNR_SIM_FIN`.
@@ -179,6 +179,39 @@ python -m tnr serve dashboard            # http://127.0.0.1:8050/comercial y /op
 ```
 
 Todas las tareas están en `tnr.tasks` como funciones que devuelven un `dict` serializable, así que un orquestador como Airflow (con `PythonOperator` o `BashOperator`) puede invocarlas sin cambios.
+
+### Demo de checkout en vivo
+
+El simulador genera solicitudes de checkout con la hora actual y las envía por HTTP a `POST /eventos`. El receptor archiva las recepciones en Bronze y publica en Silver. Operaciones consulta Serving cada 3 segundos e incluye el minuto actual y los nueve anteriores.
+
+En la **terminal 1**, crea un entorno de datos para la demo y arranca el receptor. Conserva la ruta impresa para la terminal del dashboard.
+
+```bash
+TNR_DEMO_DIR=$(mktemp -d)
+echo "$TNR_DEMO_DIR"
+export TNR_WAREHOUSE_PATH="$TNR_DEMO_DIR/warehouse.sqlite"
+export TNR_BRONZE_DIR="$TNR_DEMO_DIR/bronze"
+export TNR_PARQUET_DIR="$TNR_DEMO_DIR/parquet"
+python -m tnr init
+python -m tnr serve web
+```
+
+En la **terminal 2**, usa la misma ruta y abre `http://127.0.0.1:8050/operaciones`.
+
+```bash
+TNR_DEMO_DIR=/tmp/ruta-impresa-en-la-terminal-1
+TNR_WAREHOUSE_PATH="$TNR_DEMO_DIR/warehouse.sqlite" python -m tnr serve dashboard
+```
+
+En la **terminal 3**, inicia un ciclo con 60 segundos de tráfico normal, 60 de fallas móviles y 60 de recuperación.
+
+```bash
+python -m tnr simulate web --interval 0.5 --duration 180 --seed 42
+```
+
+Para controlar la demo manualmente, usa `--scenario normal`, `--scenario mobile-outage` o `--scenario recovery`. Puedes cambiar la duración de cada fase automática con `--phase-seconds`. Si omites `--duration`, usa Ctrl+C para detener el simulador y ver el recuento de envíos. La tasa de los últimos 10 minutos conserva los errores de la fase anterior hasta que salgan del intervalo. El gráfico por minuto permite distinguir la recuperación antes.
+
+Selecciona **Histórico** en Operaciones para consultar el periodo fijo de la guía. Si reutilizas un warehouse anterior a este cambio, ejecuta `python -m tnr init` con su configuración para agregar la tabla de sesiones de los cierres. Puedes volver a cerrar una ventana antigua desde Bronze para reconstruir su conjunto exacto de sesiones.
 
 ## 9. Etapas del pipeline
 
@@ -251,7 +284,7 @@ Para cada SKU × ubicación, el saldo toma el último snapshot válido al corte 
 
 - SQLite comparte la base entre el receptor y la UI gracias a WAL, pero no está pensado para alta concurrencia de escritura.
 - El cierre de ventanas y de stock se ejecuta a pedido (`close`); no hay un planificador ni una marca de agua automática.
-- El productor de eventos web y el servidor de postventa reales viven en otro proyecto; este repositorio incluye un productor mínimo (`replay`) y pruebas con un servidor en proceso.
+- Para demostraciones locales se incluyen el simulador web (`simulate`), el reproductor de archivos (`replay`) y la API de postventa de prueba.
 - La resolución de identidad en revisión es manual: las fichas quedan en `etl_revision` con un `customer_id` provisional.
 - Los dashboards están diseñados solo para modo claro.
 

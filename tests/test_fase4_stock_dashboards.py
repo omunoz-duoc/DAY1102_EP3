@@ -152,8 +152,11 @@ def test_callbacks_dash(dash_cfg):
              [("corte", "value", CORTE)])
     assert len(r["cascada"]["figure"]["data"][0]["x"]) == 6
     r = call(app, [("estado-web", "children"), ("kpis-web", "children"), ("intentos", "figure"), ("tasa", "figure"),
-                   ("tabla-web", "children"), ("estado-stock", "children"), ("tabla-stock", "children")],
-             [("tick", "n_intervals", 1), ("desde", "value", "2025-12-26T13:00"), ("hasta", "value", "2025-12-26T13:01"),
-              ("corte-stock", "value", "2025-12-26T12:05")])
+                   ("tabla-web", "children")],
+             [("tick", "n_intervals", 1), ("modo-web", "value", "historical"),
+              ("desde", "value", "2025-12-26T13:00"), ("hasta", "value", "2025-12-26T13:01")])
     tasa = r["kpis-web"]["children"][1]["props"]["children"][1]["props"]["children"]
     assert tasa == "23.81%"
+    r = call(app, [("estado-stock", "children"), ("tabla-stock", "children")],
+             [("tick", "n_intervals", 1), ("corte-stock", "value", "2025-12-26T12:05")])
+    assert "tabla-stock" in r

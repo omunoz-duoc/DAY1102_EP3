@@ -6,7 +6,7 @@
 Las consultas usan conexiones de solo lectura (tnr.apps.consultas)."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import plotly.graph_objects as go
@@ -14,6 +14,7 @@ from dash import Dash, Input, Output, dcc, html
 
 from tnr.apps import consultas as q
 from tnr.config import Config
+from tnr.gold.web import rango_en_vivo
 
 # Paleta de referencia (validada: 3 slots all-pairs, light). Color sigue a la entidad, no al rango.
 SURFACE, PAGE = "#fcfcfb", "#f9f9f7"
@@ -23,6 +24,7 @@ SERIES = {"mobile": "#2a78d6", "desktop": "#eb6834", "tablet": "#1baf7a"}
 BLUE, ORANGE = "#2a78d6", "#eb6834"
 STATUS = {"good": "#0ca30c", "warning": "#fab219", "serious": "#ec835a", "critical": "#d03b3b"}
 REFRESCO_MS = 3000
+TRAFICO_RECIENTE_SEG = 15
 
 CSS = f"""
 :root {{ color-scheme: light; }}
@@ -34,6 +36,7 @@ header h1 {{ font-size: 20px; margin:0; }}
 nav a {{ margin-right:16px; color:{INK_2}; text-decoration:none; font-weight:500; padding-bottom:2px; }}
 nav a.activo {{ color:{INK}; border-bottom:2px solid {INK}; }}
 .filtros {{ display:flex; gap:16px; flex-wrap:wrap; align-items:flex-end; margin-bottom:16px; }}
+.filtros > [hidden] {{ display:none; }}
 .filtros label {{ display:block; font-size:12px; color:{INK_2}; margin-bottom:4px; }}
 .filtros input {{ font: inherit; padding:6px 8px; border:1px solid {AXIS}; border-radius:6px; width: 220px; }}
 .kpis {{ display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin-bottom:16px; }}
@@ -65,6 +68,8 @@ ESTADOS = {
     "ok": ("✓", "OK", STATUS["good"]),
     "reposicion": ("⚠", "Bajo umbral", STATUS["warning"]),
     "negativo": ("⛔", "Saldo negativo", STATUS["critical"]),
+    "activo": ("●", "Tráfico activo", STATUS["good"]),
+    "inactivo": ("○", "Sin tráfico reciente", MUTED),
 }
 
 
@@ -127,7 +132,6 @@ def _rango_local(cfg: Config, desde: str, hasta: str) -> list[str] | None:
                   else datetime.fromisoformat(x).astimezone(zone) for x in (desde, hasta))
     except (TypeError, ValueError):
         return None
-    from datetime import timedelta
     return [(lo - timedelta(seconds=30)).isoformat(), (hi - timedelta(seconds=30)).isoformat()]
 
 
@@ -173,8 +177,14 @@ def pagina_operaciones(cfg: Config) -> html.Div:
     return html.Div([
         dcc.Interval(id="tick", interval=REFRESCO_MS),
         html.Div([
-            html.Div([html.Label(f"Desde (hora local {cfg.tz})"), dcc.Input(id="desde", value=ini, debounce=True, style={"width": 200})]),
-            html.Div([html.Label("Hasta (excluido)"), dcc.Input(id="hasta", value=fin, debounce=True, style={"width": 200})]),
+            html.Div([html.Label("Modo de checkout"),
+                      dcc.Dropdown({"live": "En vivo", "historical": "Histórico"}, "live", id="modo-web",
+                                   clearable=False, style={"width": 160})]),
+            html.Div([html.Label(f"Desde (hora local {cfg.tz})"),
+                      dcc.Input(id="desde", value=ini, debounce=True, style={"width": 200})],
+                     id="filtro-desde", hidden=True),
+            html.Div([html.Label("Hasta (excluido)"), dcc.Input(id="hasta", value=fin, debounce=True, style={"width": 200})],
+                     id="filtro-hasta", hidden=True),
             html.Div([html.Label("Corte de stock"), dcc.Input(id="corte-stock", value="2025-12-26T12:05",
                                                               debounce=True, style={"width": 200})]),
         ], className="filtros"),
@@ -293,23 +303,43 @@ def create_app(cfg: Config | None = None) -> Dash:
         return html.Dl([x for k, v in campos for x in (html.Dt(k), html.Dd(v))])
 
     # ---------------------------------------------------------------- operaciones
+    @app.callback(Output("filtro-desde", "hidden"), Output("filtro-hasta", "hidden"), Input("modo-web", "value"))
+    def filtros_historicos(modo):
+        ocultar = modo != "historical"
+        return ocultar, ocultar
+
     @app.callback(Output("estado-web", "children"), Output("kpis-web", "children"), Output("intentos", "figure"),
-                  Output("tasa", "figure"), Output("tabla-web", "children"), Output("estado-stock", "children"),
-                  Output("tabla-stock", "children"),
-                  Input("tick", "n_intervals"), Input("desde", "value"), Input("hasta", "value"),
-                  Input("corte-stock", "value"))
-    def operaciones(_n, desde, hasta, corte_stock):
-        c = q.checkout(cfg, desde, hasta)
+                  Output("tasa", "figure"), Output("tabla-web", "children"),
+                  Input("tick", "n_intervals"), Input("modo-web", "value"), Input("desde", "value"), Input("hasta", "value"))
+    def panel_checkout(_n, modo, desde, hasta):
+        zone = ZoneInfo(cfg.tz)
+        ahora = datetime.now(timezone.utc)
+        en_vivo = modo == "live"
+        if en_vivo:
+            desde, hasta = rango_en_vivo(ahora)
+        try:
+            c = q.checkout(cfg, desde, hasta)
+        except ValueError as exc:
+            return str(exc), [], go.Figure(), go.Figure(), None
         f = c["filas"]
-        ahora = datetime.now(ZoneInfo(cfg.tz)).strftime("%H:%M:%S")
         estados = f.drop_duplicates("minuto_utc")["estado_ventana"].value_counts().to_dict() if len(f) else {}
-        estado = [f"Consultado {ahora} · refresco cada {REFRESCO_MS // 1000} s · ventanas: "] + (
-            [x for e, n in estados.items() for x in (badge(e), f" {n}   ")] or ["sin datos en el intervalo"])
+        estado = [f"Consultado {ahora.astimezone(zone):%H:%M:%S} · cada {REFRESCO_MS // 1000} s"]
+        if en_vivo:
+            ultimo = datetime.fromisoformat(c["ultima_recepcion"].replace("Z", "+00:00")) if c["ultima_recepcion"] else None
+            activo = ultimo is not None and (ahora - ultimo).total_seconds() <= TRAFICO_RECIENTE_SEG
+            estado += [" · ", badge("activo" if activo else "inactivo")]
+            if ultimo:
+                estado.append(f" · Último checkout recibido {ultimo.astimezone(zone):%H:%M:%S}")
+        if estados:
+            estado += [" · Ventanas: "] + [x for e, n in estados.items() for x in (badge(e), f" {n}   ")]
+        else:
+            estado.append(" · Sin datos en el intervalo")
+        periodo = "10 minutos, incluye el minuto actual" if en_vivo else f"{desde} → {hasta}"
         kpis = [
-            tile("Intentos de checkout", num(c["intentos"]), f"{desde} → {hasta}"),
+            tile("Intentos de checkout", num(c["intentos"]), periodo),
             tile("Tasa de error 5xx", "—" if c["tasa_error"] is None else f"{c['tasa_error']:.2%}",
                  f"{num(c['errores_5xx'])} errores / {num(c['intentos'])} intentos"),
-            tile("Sesiones afectadas", num(c["sesiones_afectadas"]), "COUNT(DISTINCT id_sesion) en el intervalo"),
+            tile("Sesiones afectadas", num(c["sesiones_afectadas"]), "Sesiones únicas con error 5xx"),
             tile("Latencia promedio", "—" if c["latencia_promedio_ms"] is None else f"{num(round(c['latencia_promedio_ms']))} ms",
                  "suma ÷ recuento de latencias"),
         ]
@@ -351,10 +381,15 @@ def create_app(cfg: Config | None = None) -> Dash:
                            ("lat", "Latencia ms", True), ("estado", "Ventana", False), ("ver", "Versión", True),
                            ("fuente", "Fuente", False)], filas_tabla)
 
+        return estado, kpis, fig_i, fig_t, tabla_web
+
+    @app.callback(Output("estado-stock", "children"), Output("tabla-stock", "children"),
+                  Input("tick", "n_intervals"), Input("corte-stock", "value"))
+    def panel_stock(_n, corte_stock):
         try:
             s = q.stock(cfg, corte_stock)
         except ValueError as exc:
-            return estado, kpis, fig_i, fig_t, tabla_web, str(exc), None
+            return str(exc), None
         filas_stock = []
         for r in s["filas"].to_dict("records") if len(s["filas"]) else []:
             clave = "negativo" if r["incidencia_saldo_negativo"] else ("reposicion" if r["alerta_reposicion"] else "ok")
@@ -368,7 +403,7 @@ def create_app(cfg: Config | None = None) -> Dash:
         tabla_stock = tabla([("sku", "SKU", False), ("ub", "Ubicación", False), ("ini", "Disponible inicial", True),
                              ("mov", "Movimientos (n)", True), ("saldo", "Saldo disponible", True),
                              ("umbral", "Umbral", True), ("estado", "Estado", False)], filas_stock)
-        return estado, kpis, fig_i, fig_t, tabla_web, estado_stock, tabla_stock
+        return estado_stock, tabla_stock
 
     return app
 

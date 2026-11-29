@@ -1,7 +1,6 @@
 """Consultas de los dashboards (solo lectura). Separadas de la UI para poder probarlas."""
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -56,30 +55,14 @@ def perfil_cliente(cfg: Config, corte: str, customer_id: str) -> dict[str, Any] 
 
 
 # ------------------------------------------------------------------ operaciones (Serving)
-def _utc(ts_local: str, tz: str) -> str:
-    dt = datetime.fromisoformat(ts_local)
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=ZoneInfo(tz))
-    return dt.astimezone(ZoneInfo("UTC")).strftime("%Y-%m-%dT%H:%M:00Z")
-
-
 def checkout(cfg: Config, desde: str, hasta: str) -> dict[str, Any]:
     """Serving por minuto y dispositivo + agregados globales del intervalo (sumar antes de dividir)."""
-    lo, hi = _utc(desde, cfg.tz), _utc(hasta, cfg.tz)
-    filas = _df(cfg, "SELECT * FROM serving_checkout_minuto WHERE minuto_utc >= :lo AND minuto_utc < :hi"
-                     " ORDER BY minuto_utc, dispositivo", lo=lo, hi=hi)
-    sesiones = _df(cfg, "SELECT COUNT(DISTINCT id_sesion) AS n FROM silver_eventos_web WHERE tipo = 'checkout_request'"
-                        " AND codigo_http BETWEEN 500 AND 599 AND ts_evento >= :lo AND ts_evento < :hi",
-                   lo=lo, hi=hi)["n"].iloc[0]
-    zone = ZoneInfo(cfg.tz)
+    from tnr.gold.web import consultar_checkout
+    resultado = consultar_checkout(cfg, desde, hasta)
+    filas = pd.DataFrame(resultado["filas"])
     if len(filas):
-        filas["minuto_local"] = pd.to_datetime(filas["minuto_utc"], utc=True).dt.tz_convert(zone)
-    intentos, errores = int(filas["intentos"].sum()), int(filas["errores_5xx"].sum())
-    lat_n = int(filas["latencia_n"].sum())
-    return {"filas": filas, "intentos": intentos, "errores_5xx": errores,
-            "tasa_error": errores / intentos if intentos else None, "sesiones_afectadas": int(sesiones),
-            "latencia_promedio_ms": float(filas["latencia_suma_ms"].fillna(0).sum()) / lat_n if lat_n else None,
-            "ultima_actualizacion": filas["ultima_actualizacion"].max() if len(filas) else None}
+        filas["minuto_local"] = pd.to_datetime(filas["minuto_utc"], utc=True).dt.tz_convert(ZoneInfo(cfg.tz))
+    return {**resultado, "filas": filas, "ultima_actualizacion": filas["ultima_actualizacion"].max() if len(filas) else None}
 
 
 def stock(cfg: Config, corte: str) -> dict[str, Any]:
