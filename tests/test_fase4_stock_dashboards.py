@@ -145,18 +145,19 @@ def test_lectores_son_solo_lectura(dash_cfg):
 
 def test_callbacks_dash(dash_cfg):
     app = create_app(dash_cfg)
-    r = call(app, [("pagina", "children"), ("nav", "children")], [("url", "pathname", "/operaciones")])
+    r = call(app, [("pagina", "children"), ("nav", "children"), ("crumb", "children")], [("url", "pathname", "/operaciones")])
     assert "pagina" in r
     r = call(app, [("kpis-comercial", "children"), ("cascada", "figure"), ("referencia", "children"),
                    ("canal-modalidad", "figure"), ("canal-tabla", "children"), ("cliente", "options")],
              [("corte", "value", CORTE)])
     assert len(r["cascada"]["figure"]["data"][0]["x"]) == 6
     r = call(app, [("estado-web", "children"), ("kpis-web", "children"), ("intentos", "figure"), ("tasa", "figure"),
-                   ("tabla-web", "children")],
+                   ("tabla-web", "children"), ("mix-dispositivo", "children")],
              [("tick", "n_intervals", 1), ("modo-web", "value", "historical"),
               ("desde", "value", "2025-12-26T13:00"), ("hasta", "value", "2025-12-26T13:01")])
     tasa = r["kpis-web"]["children"][1]["props"]["children"][1]["props"]["children"]
     assert tasa == "23.81%"
-    r = call(app, [("estado-stock", "children"), ("tabla-stock", "children")],
+    r = call(app, [("estado-stock", "children"), ("tabla-stock", "children"), ("kpis-stock", "children"),
+                   ("grafico-stock", "figure")],
              [("tick", "n_intervals", 1), ("corte-stock", "value", "2025-12-26T12:05")])
-    assert "tabla-stock" in r
+    assert "tabla-stock" in r and len(r["kpis-stock"]["children"]) == 4

@@ -28,7 +28,7 @@ def test_simulacion_publica_y_dashboard_avanza(tmp_path, monkeypatch):
 
     def refrescar(tick):
         respuesta = call(app, [("estado-web", "children"), ("kpis-web", "children"), ("intentos", "figure"),
-                               ("tasa", "figure"), ("tabla-web", "children")],
+                               ("tasa", "figure"), ("tabla-web", "children"), ("mix-dispositivo", "children")],
                          [("tick", "n_intervals", tick), ("modo-web", "value", "live"),
                           ("desde", "value", "2025-12-26T13:00"), ("hasta", "value", "2025-12-26T13:01")])
         return respuesta, respuesta["kpis-web"]["children"][0]["props"]["children"][1]["props"]["children"]
