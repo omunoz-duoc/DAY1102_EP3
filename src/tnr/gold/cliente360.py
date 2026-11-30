@@ -97,6 +97,34 @@ def _r_score(days: int) -> int:
     return 1
 
 
+def ventas_netas(conn, corte: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Regla compartida (Cliente 360 y modelo dimensional): ventas confirmadas con fecha <= corte, una fila por
+    id_venta, con notas de crédito válidas PREAGREGADAS por venta. Una nota es válida si su venta está confirmada
+    al corte, fecha_emision <= corte, fecha_emision >= fecha de la venta y el acumulado (orden fecha, id) no excede
+    el bruto. Devuelve (ventas, notas con columna 'motivo' de exclusión; NULL = válida)."""
+    rd = lambda sql, **p: pd.read_sql_query(text(sql), conn, params=p)
+    sales = _unique(rd("""SELECT id_venta, fecha, customer_id, id_producto, id_tienda, canal, modalidad_entrega,
+                              origen_datos, cantidad, precio_unitario_clp, costo_unitario_clp
+                          FROM vw_int_ventas WHERE estado_venta='confirmada' AND fecha <= :c""", c=corte),
+                    "id_venta", "ventas")
+    sales["bruto"] = sales.cantidad * sales.precio_unitario_clp
+    sales["costo"] = sales.cantidad * sales.costo_unitario_clp
+    notes = rd("SELECT id_nota, id_venta_origen, fecha_emision, CAST(monto_clp AS INTEGER) AS monto FROM vw_int_notas_credito")
+    notes = _unique(notes, "id_nota", "notas")
+    n = notes.merge(sales[["id_venta", "fecha", "bruto"]], left_on="id_venta_origen", right_on="id_venta", how="left")
+    n["motivo"] = None
+    n.loc[n.fecha_emision > corte, "motivo"] = "posterior_al_corte"
+    n.loc[n.motivo.isna() & n.id_venta.isna(), "motivo"] = "sin_venta_confirmada_al_corte"
+    n.loc[n.motivo.isna() & (n.fecha_emision < n.fecha), "motivo"] = "anterior_a_la_venta"
+    cand = n[n.motivo.isna()].sort_values(["id_venta_origen", "fecha_emision", "id_nota"]).copy()
+    cand["acum"] = cand.groupby("id_venta_origen").monto.cumsum()
+    n.loc[cand[cand.acum > cand.bruto].index, "motivo"] = "excede_bruto"
+    per_sale_notes = n[n.motivo.isna()].groupby("id_venta_origen").monto.sum()
+    sales["notas"] = sales.id_venta.map(per_sale_notes).fillna(0).astype(int)
+    sales["neto"] = sales.bruto - sales.notas
+    return sales, n
+
+
 def build(conn, corte: str, modalidad: str) -> dict:
     """Construye la publicación en memoria (sin escribir). Devuelve dataframes y controles."""
     if modalidad not in ("retrospectiva", "pit"):
@@ -115,26 +143,9 @@ def build(conn, corte: str, modalidad: str) -> dict:
     pop = ident[ident.fecha_alta.notna() & (ident.fecha_alta <= corte)].copy()
     excluded_future = ident[~ident.customer_id.isin(pop.customer_id)]
 
-    # ---- ventas confirmadas al corte (grano id_venta) y notas válidas preagregadas por venta
-    sales = _unique(rd("""SELECT id_venta, fecha, customer_id, id_producto, canal, cantidad, precio_unitario_clp,
-                              costo_unitario_clp FROM vw_int_ventas WHERE estado_venta='confirmada' AND fecha <= :c""",
-                       c=corte), "id_venta", "ventas")
-    sales["bruto"] = sales.cantidad * sales.precio_unitario_clp
-    sales["costo"] = sales.cantidad * sales.costo_unitario_clp
-    notes = rd("SELECT id_nota, id_venta_origen, fecha_emision, CAST(monto_clp AS INTEGER) AS monto FROM vw_int_notas_credito")
-    notes = _unique(notes, "id_nota", "notas")
-    n = notes.merge(sales[["id_venta", "fecha", "bruto"]], left_on="id_venta_origen", right_on="id_venta", how="left")
-    n["motivo"] = None
-    n.loc[n.fecha_emision > corte, "motivo"] = "posterior_al_corte"
-    n.loc[n.motivo.isna() & n.id_venta.isna(), "motivo"] = "sin_venta_confirmada_al_corte"
-    n.loc[n.motivo.isna() & (n.fecha_emision < n.fecha), "motivo"] = "anterior_a_la_venta"
-    cand = n[n.motivo.isna()].sort_values(["id_venta_origen", "fecha_emision", "id_nota"]).copy()
-    cand["acum"] = cand.groupby("id_venta_origen").monto.cumsum()
-    n.loc[cand[cand.acum > cand.bruto].index, "motivo"] = "excede_bruto"
+    # ---- ventas confirmadas al corte (grano id_venta) y notas válidas preagregadas por venta (regla compartida)
+    sales, n = ventas_netas(conn, corte)
     valid_notes = n[n.motivo.isna()]
-    per_sale_notes = valid_notes.groupby("id_venta_origen").monto.sum()
-    sales["notas"] = sales.id_venta.map(per_sale_notes).fillna(0).astype(int)
-    sales["neto"] = sales.bruto - sales.notas
     w_start = (cut_day - timedelta(days=364)).isoformat()
     w_prev = (cut_day - timedelta(days=729)).isoformat()
     sales["en_12m"] = sales.fecha >= w_start

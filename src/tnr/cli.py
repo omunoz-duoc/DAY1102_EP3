@@ -31,6 +31,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("init", help="Crear directorios y esquema SQL")
 
+    ci = sub.add_parser("ci", help="Inteligencia comercial: modelo dimensional, KPIs, comparación y oportunidades")
+    ci_actions = ci.add_subparsers(dest="action", required=True)
+    for action in ("init", "publish", "status"):
+        command = ci_actions.add_parser(action)
+        command.add_argument("--warehouse", type=Path, required=True)
+        if action == "publish":
+            command.add_argument("--corte", default="2026-11-28")
+
     c360 = sub.add_parser("c360", help="Gold Cliente 360 y segmentación RFM (publicación versionada por corte)")
     c360_actions = c360.add_subparsers(dest="action", required=True)
     for action in ("init", "publish", "status"):
@@ -160,6 +168,15 @@ def main(argv: list[str] | None = None) -> int:
             _print(tasks.external(**{k: v for k, v in vars(args).items() if k != "cmd"}))
         except (OSError, ValueError, KeyError, AcquisitionError, SQLAlchemyError) as exc:
             print(f"External: {exc}", file=sys.stderr)
+            return 1
+        return 0
+    if args.cmd == "ci":
+        from sqlalchemy.exc import SQLAlchemyError
+
+        try:
+            _print(tasks.ci(**{k: v for k, v in vars(args).items() if k != "cmd"}))
+        except (OSError, ValueError, KeyError, SQLAlchemyError) as exc:
+            print(f"CI: {exc}", file=sys.stderr)
             return 1
         return 0
     if args.cmd == "c360":

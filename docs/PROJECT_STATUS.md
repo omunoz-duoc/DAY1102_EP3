@@ -14,7 +14,8 @@ Actualizado al 2026-11-29. La rama es `feature/commercial-intelligence`. Las fas
 | 5.1 HubSpot CRM | Cerrada, con una incidencia corregida (INC-1) | `fase-5.1-conectividad-…`, `fase-5.1-offline-…` y `fase-5.1-real-2026-11-29-667d475/` |
 | Sincronización con `origin/main` | Cerrada (merge `41b059b`) | Ver sección Git |
 | 5.2 Integración digital con Speed | Cerrada (`e2f62b4`) | [PHASE_5_2_SPEED.md](PHASE_5_2_SPEED.md) y `fase-5.2-2026-11-29-090bff7/` |
-| 5.3 + 5.4 Gold Cliente 360 y RFM | Implementada; commit funcional pendiente de revisión | [PHASE_5_3_5_4_CUSTOMER_360.md](PHASE_5_3_5_4_CUSTOMER_360.md) y `fase-5.3-5.4-2026-11-29-e2f62b4/` |
+| 5.3 + 5.4 Gold Cliente 360 y RFM | Cerrada (`a7712c8`) | [PHASE_5_3_5_4_CUSTOMER_360.md](PHASE_5_3_5_4_CUSTOMER_360.md) y `fase-5.3-5.4-2026-11-29-e2f62b4/` |
+| 6 + 7 Inteligencia comercial, modelo dimensional y oportunidades | Cerrada (este commit; cierre de ingeniería) | [PHASE_6_7_COMMERCIAL_INTELLIGENCE.md](PHASE_6_7_COMMERCIAL_INTELLIGENCE.md) y `fase-6-7-2026-11-29-a7712c8/` |
 | Gold comercial y Power BI | Pendiente | — |
 
 ## Resultados verificados
@@ -165,9 +166,24 @@ Corrida sobre la copia aislada `simulador/.salidas/c360-f53`. Hay 4 publicacione
 - **Retrospectiva frente a PIT:** difieren solo en consentimiento, contacto, territorio, HubSpot y la marca de enriquecimiento posterior.
 - **Conservación:** las capas anteriores quedaron intactas.
 
+### Inteligencia comercial (fases 6 + 7)
+
+Publicación `ci-2026-11-28-4afac2fc127d` sobre la copia `simulador/.salidas/ci-f67`: 14/14 controles, 4,1 s, idempotente.
+
+| Elemento | Resultado |
+|---|---|
+| Hecho | 76.641 ventas confirmadas (ambos años); conciliación exacta con C360 (bruto, notas, neto y costo); 3.849 ventas anónimas en `ANONIMO` |
+| Dimensiones | Fecha 730 (668 cubiertas, 29 sin cobertura, 33 futuras), producto 46, tienda 20, canal-modalidad 4, cliente 3.302 |
+| KPIs | 11 certificados (33 valores por periodo) con ficha técnica y marca de aditividad |
+| Comparación | 308 pares: neto +17,44 % (bruto +17,48 %); 44 días de cada día de la semana por año; acumulados separados (+9,08 %). Escenario sintético. |
+| Oportunidades `opp.v1` | A: 163 contactables y 362 no elegibles. B: 321 contactables y 931 de análisis interno. C: 0/81 elegibles. D: 5 de análisis interno y 37 con evidencia insuficiente. |
+| Contactables / oportunidades | 832 clientes contactables y 484 con oportunidad contactable |
+| Power BI | `powerbi/vigente/`: 9 Parquet, relaciones, diccionario y manifiesto SHA-256 (1,9 MB) |
+| Regresión | 4 publicaciones C360 `omitida` (la regla compartida no cambia resultados); capas anteriores y Speed intactos |
+
 ### Regresión y archivos originales
 
-- Pytest principal: 94/94 (53 previas + 6 de fuentes externas + 18 de HubSpot + 2 de Speed integradas desde main + 5 de la fase 5.2 + 10 de las fases 5.3 + 5.4). Simulador: 8/8.
+- Pytest principal: 103/103 (53 previas + 6 de fuentes externas + 18 de HubSpot + 2 de Speed integradas desde main + 5 de la fase 5.2 + 10 de las fases 5.3 + 5.4 + 9 de las fases 6 + 7). Simulador: 8/8.
 - Los 16 archivos de `data/` son **binariamente idénticos** al manifiesto `baseline-2026-11-29-32c3d66/inputs-antes.csv`.
 - Contra el blob de Git, 8 difieren solo por la conversión CRLF del checkout (`core.autocrlf=true`). Esa es una equivalencia por normalización, no una modificación.
 
@@ -200,14 +216,15 @@ Corrida sobre la copia aislada `simulador/.salidas/c360-f53`. Hay 4 publicacione
 ## Pendientes
 
 - [ ] Push de la rama y PR hacia `main`, cuando se apruebe.
-- [ ] Commit funcional de las fases 5.3 + 5.4, tras revisar el informe de cierre.
+- [ ] Fase 8 (Power BI): commit tras revisar el informe de cierre.
 - [ ] Coordinar con Speed: prefijo `TNR26-`, `stream_id`/namespace, destino de `vw_purchase_web_venta` (sigue limitada a 2025) y exposición pública del dashboard.
 - [ ] Commit de la documentación de sincronización y del diseño 5.2, cuando se apruebe.
 - [ ] Rotar las Service Keys HubSpot (pendiente por decisión de la responsable del proyecto) y revocar la clave de escritura al cerrar el piloto.
 - [ ] Exponer `reconcile_archived` en la CLI y programarlo; deduplicar alertas por contacto.
 - [ ] Revisar en la UI el origen de los contactos ajenos que aparecen en la cuenta.
 - [ ] Decidir la modalidad analítica por defecto del Gold comercial y, si se requiere PIT con geo o censo histórico, documentar las fechas de publicación con evidencia.
-- [ ] Fases 6 + 7 (sin iniciar): consumo de `vw_c360_*` y del Parquet de la publicación retrospectiva 2026-11-28 en el dashboard.
+- [ ] Power BI Desktop: construir la página única desde `powerbi/vigente/` y conciliar las medidas contra `kpi.parquet`.
+- [ ] Documentación académica final.
 - [ ] **Producto final:** dashboard ejecutivo de una sola página en Power BI. No incorporar infraestructura, fuentes ni funcionalidades que no aporten directamente a ese objetivo.
 - [ ] Más adelante: Ticketmaster y eventos culturales; clima por ubicación si se obtienen coordenadas validadas.
 

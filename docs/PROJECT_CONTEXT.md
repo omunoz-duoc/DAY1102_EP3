@@ -232,6 +232,20 @@ El detalle está en [PHASE_5_3_5_4_CUSTOMER_360.md](PHASE_5_3_5_4_CUSTOMER_360.m
   - datos personales directos y eventos de demostración;
   - lectura de resultados sintéticos como descubrimientos de negocio: la retención y la omnicanalidad están fijadas por el simulador.
 
+## Inteligencia comercial (fases 6 + 7)
+
+El detalle está en [PHASE_6_7_COMMERCIAL_INTELLIGENCE.md](PHASE_6_7_COMMERCIAL_INTELLIGENCE.md).
+
+- **Estrella única:** `fact_ventas` (una venta confirmada = un pedido de una línea) con `dim_fecha`, `dim_producto`, `dim_tienda`, `dim_canal_modalidad` y `dim_cliente`, que toma Cliente 360 al corte e incluye `ANONIMO`. Sin SCD2.
+- **Regla compartida:** `cliente360.ventas_netas` para las notas preagregadas por venta.
+- **KPIs:** 11 certificados, con valores de referencia para conciliar con Power BI.
+- **Comparación interanual:** sobre 308 pares mes-día; las fechas sin cobertura no son ventas cero.
+- **Oportunidades `opp.v1`** (A reactivación, B retención, C activación, D planificación por evento):
+  - el contacto exige consentimiento efectivo `si`;
+  - estados: `contactable`, `analisis_interno`, `no_elegible` y `evidencia_insuficiente`;
+  - sin causalidad, pronóstico ni inventario.
+- **Consumo:** Parquet por tabla con manifiesto SHA-256 en `powerbi/vigente/`.
+
 ## Objetivo del producto final
 
 Un dashboard ejecutivo de una sola página en Power BI. Toda nueva fuente, tecnología o funcionalidad debe aportar directamente a ese objetivo y a la evaluación de ingeniería de datos: profundidad técnica, calidad, integración, trazabilidad y valor de negocio.

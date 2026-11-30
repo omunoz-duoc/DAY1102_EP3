@@ -127,6 +127,24 @@ def external(action: str, warehouse: Path, *, source: str | None = None, corte: 
     return pipeline.ingest(isolated, instance, reproceso=reproceso)
 
 
+def ci(action: str, warehouse: Path, *, corte: str = "2026-11-28", cfg: Config | None = None) -> dict[str, Any]:
+    """Fases 6 + 7: modelo dimensional, KPIs certificados, comparación temporal y oportunidades."""
+    from dataclasses import replace
+    from pathlib import Path
+    from tnr.gold import inteligencia as pipeline
+
+    warehouse = Path(warehouse).resolve(strict=True)
+    base = cfg or Config.from_env()
+    isolated = replace(base, warehouse_path=warehouse, bronze_dir=warehouse.parent / "bronze",
+                       parquet_dir=warehouse.parent / "parquet")
+    if action == "init":
+        pipeline.init(isolated)
+        return {"warehouse": str(warehouse), "migracion": 8}
+    if action == "publish":
+        return pipeline.publish(isolated, corte)
+    return pipeline.status(isolated)
+
+
 def c360(action: str, warehouse: Path, *, corte: str | None = None, modalidad: str = "retrospectiva",
          cfg: Config | None = None) -> dict[str, Any]:
     """Fases 5.3 + 5.4: Gold Cliente 360 y RFM sobre un warehouse explícito."""
