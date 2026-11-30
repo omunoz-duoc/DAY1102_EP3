@@ -11,7 +11,15 @@ Instrucciones para agentes y personas que retomen este repositorio. Leer antes d
 
 - Proyecto académico, con dos integrantes y pipelines independientes. Comparten infraestructura y una Silver lógica unificada; los dashboards son distintos.
 - **Carril comercial (este alcance):** batch/incremental, fuentes externas, Cliente 360, inteligencia comercial y oportunidades.
-- **Carril Speed (fuera de alcance):** eventos web. No modificar `src/tnr/ingest/web_*.py`, `src/tnr/common/stream.py`, `src/tnr/common/eventos_web.py`, `src/tnr/apps/receptor.py`, `src/tnr/apps/productor.py` ni `sql/schema_web.sql`.
+- **Carril Speed (fuera de alcance; propiedad del compañero):** eventos web, checkout en vivo, dashboards y despliegue. No modificar:
+  - **Ingesta y contrato:** `src/tnr/ingest/web_*.py`, `src/tnr/common/stream.py`, `src/tnr/common/eventos_web.py`, `sql/schema_web.sql`.
+  - **Receptor, productor y generador de checkout en vivo:** `src/tnr/apps/receptor.py`, `src/tnr/apps/productor.py`, `src/tnr/apps/simulador.py` (`tnr simulate web`; no confundir con el paquete `simulador/` del origen 2026).
+  - **Cierre, serving y dashboards:** `src/tnr/gold/web.py` (cierre `checkout_minuto.v2`, `gold_checkout_sesiones`), `src/tnr/apps/dashboard.py`, `src/tnr/apps/consultas.py`.
+  - **Despliegue:** `Dockerfile`, `.dockerignore`, `compose.yaml`, `deploy/`.
+  - **Pruebas:** `tests/test_fase3_web.py`, `tests/test_checkout_en_vivo.py`.
+- **Escritura en tablas de Speed:** solo Speed escribe en `silver_eventos_web`, `stream_recepciones`, `ctl_ventanas_web`, `gold_mart_checkout_minuto` y `gold_checkout_sesiones`. El carril comercial solo las lee; para emitir eventos usa el receptor (`POST /eventos`) y solo en copias aisladas del warehouse.
+- **Prefijos de `id_evento`/`id_sesion`:** `SIM-` y `LIVE-` pertenecen a Speed. `TNR26-` está propuesto para el carril comercial, pendiente de coordinación.
+- **Despliegue:** el de Speed (Compose/GCE) no debe recibir `.env`, datos de HubSpot ni salidas de nuestros pipelines. No desplegar en GCP sin aprobación.
 - `src/tnr/common/batch.py` es infraestructura compartida. Todo cambio debe ser opcional (activado por atributo del adaptador) y no alterar el comportamiento de las fuentes existentes.
 
 ## Restricciones permanentes

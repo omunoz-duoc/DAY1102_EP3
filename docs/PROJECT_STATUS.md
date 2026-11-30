@@ -12,6 +12,8 @@ Actualizado al 2026-11-29. La rama es `feature/commercial-intelligence`. Las fas
 | 4.1 Validación de fuentes externas | Cerrada | Informe de la fase; sin carpeta propia |
 | 4.2 Ingestas externas reales | Cerrada | `fase-4.2-2026-11-29-19f8f1a/` |
 | 5.1 HubSpot CRM | Cerrada, con una incidencia corregida (INC-1) | `fase-5.1-conectividad-…`, `fase-5.1-offline-…` y `fase-5.1-real-2026-11-29-667d475/` |
+| Sincronización con `origin/main` | Cerrada (merge `41b059b`) | Ver sección Git |
+| 5.2 Integración digital con Speed | Diseño aprobado conceptualmente; implementación pendiente de aprobación | [PHASE_5_2_SPEED.md](PHASE_5_2_SPEED.md) |
 | Gold comercial y Power BI | Pendiente | — |
 
 ## Resultados verificados
@@ -160,7 +162,9 @@ El bruto es cantidad × precio y no es comparable con la venta neta del baseline
 ## Pendientes
 
 - [ ] Push de la rama y PR hacia `main`, cuando se apruebe.
-- [ ] Diseño e implementación de la fase 5.2 (integración digital con Speed), tras aprobar la propuesta.
+- [ ] Implementación de la fase 5.2 según [PHASE_5_2_SPEED.md](PHASE_5_2_SPEED.md), tras aprobación.
+- [ ] Coordinar con Speed: prefijo `TNR26-`, `stream_id`/namespace, destino de `vw_purchase_web_venta` (sigue limitada a 2025) y exposición pública del dashboard.
+- [ ] Commit de la documentación de sincronización y del diseño 5.2, cuando se apruebe.
 - [ ] Rotar las Service Keys HubSpot (pendiente por decisión de la responsable del proyecto) y revocar la clave de escritura al cerrar el piloto.
 - [ ] Exponer `reconcile_archived` en la CLI y programarlo; deduplicar alertas por contacto.
 - [ ] Revisar en la UI el origen de los contactos ajenos que aparecen en la cuenta.
@@ -199,7 +203,7 @@ tnr intelligence export      --warehouse <w> [--run-id <id>]
 
 ## Git
 
-Commits locales sobre `19f8f1a`, sin push ni merge (fases 2 a 5.1). Cada estado se validó con sus pruebas antes del commit.
+Commits locales sobre `19f8f1a` (fases 2 a 5.1) y merge de sincronización `41b059b`; sin push. Cada estado se validó con sus pruebas antes del commit.
 
 | Commit | Mensaje | Contenido | Pruebas |
 |---|---|---|---|
@@ -207,7 +211,19 @@ Commits locales sobre `19f8f1a`, sin push ni merge (fases 2 a 5.1). Cada estado 
 | `5432df4` | `feat(intelligence): pipeline incremental y Silver unificada 2025–2026` | `sql/intelligence/001–003`, `intelligence*.py`, `test_intelligence_ingest.py`, parte `intelligence` de `cli.py` y `tasks.py` | 53 + 8 |
 | `7622979` | `feat(external): ingestas oficiales versionadas y verificación PIT` | `004.sql`, `external.py`, `test_external.py`, `batch.py`, parte `external` de `cli.py` y `tasks.py` | 59 + 8 |
 | `667d475` | `docs: contexto, estado y guía de agentes` | `AGENTS.md`, `docs/` | sin cambio de código |
-| (este commit) | `feat(hubspot): integrate CRM with incremental ingestion and identity resolution` | `hubspot.py`, `005.sql`, `test_hubspot.py`, `.env.example`, la parte HubSpot de `cli.py` y `tasks.py`, `.gitignore`, `AGENTS.md` y `docs/` | 77 + 8 |
+| `6ae6379` | `feat(hubspot): integrate CRM with incremental ingestion and identity resolution` | `hubspot.py`, `005.sql`, `test_hubspot.py`, `.env.example`, la parte HubSpot de `cli.py` y `tasks.py`, `.gitignore`, `AGENTS.md` y `docs/` | 77 + 8 |
+
+**Sincronización con `origin/main`:**
+- Commits integrados: `70ba3c8` (generador de checkout en vivo), `8326230` (Docker/Compose/GCE) y `9797ad7` (estilos de operaciones), todos de Speed.
+- Merge `--no-ff` en la rama temporal `integration/sync-main-9797ad7` → **`41b059b`**, sin conflictos. Su árbol es idéntico al de la simulación previa (`66852ca`).
+- `feature/commercial-intelligence` avanzó por fast-forward a `41b059b`. Sin rebase, cherry-pick ni push.
+- Validación:
+  - pruebas: 79/79 (77 propias + 2 nuevas de Speed) y 8/8 del simulador; 16/16 originales binariamente idénticos;
+  - `tnr init` sobre la copia `simulador/.salidas/sync-f52`: solo agrega `gold_checkout_sesiones`;
+  - quedan iguales las migraciones 1–5, 76.743 ventas (76.641 confirmadas), 3.301 identidades, 200 contactos HubSpot (180 vínculos, 20 prospectos), el watermark HubSpot, 5.000 eventos web y las fuentes externas;
+  - `tnr external verify` y `tnr hubspot status` siguen funcionando sobre esa copia.
+- Despliegue de Speed: el contexto Docker (73 archivos) excluye `.env`, `.env.example`, SQLite, Parquet, Bronze y `.venv`; no contiene tokens, y `compose.yaml`, `Dockerfile` y `deploy/` no referencian credenciales HubSpot.
+- **Riesgo a coordinar:** el perfil `website` publica el dashboard (incluye el perfil por `customer_id`) en un dominio público, y la imagen incluye `data/`. Se recomienda el túnel privado documentado.
 
 - **Ignorados (nunca versionados):** `.venv/`, `simulador/.salidas/`, `*.sqlite*`, `data/bronze/`, `data/parquet/` y credenciales.
 - **Evidencias:** quedan fuera del repositorio, en `../DAY1102_EP3-evidencias/`.
