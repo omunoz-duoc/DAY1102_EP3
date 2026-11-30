@@ -1,0 +1,44 @@
+table dim_producto
+	lineageTag: 97f8bb698c5252ac2f031fa97f737bdd
+
+	column producto_key
+		dataType: string
+		lineageTag: 78d704a5c48c15b7b0cd186fde8d76bd
+		summarizeBy: none
+		sourceColumn: producto_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column nombre_producto
+		dataType: string
+		lineageTag: 5fd9e3c151a80ac22e626f5fa95a8985
+		summarizeBy: none
+		sourceColumn: nombre_producto
+
+		annotation SummarizationSetBy = Automatic
+
+	column categoria
+		dataType: string
+		lineageTag: 2c3c051f772dcc07b97afdffb4d45f8f
+		summarizeBy: none
+		sourceColumn: categoria
+
+		annotation SummarizationSetBy = Automatic
+
+	column subcategoria
+		dataType: string
+		lineageTag: b8253c987c27447374fdf35cb5135553
+		summarizeBy: none
+		sourceColumn: subcategoria
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_producto = m
+		mode: import
+		source =
+				let
+				    Ruta = RutaParquet & "\\dim_producto.parquet",
+				    Fuente = Parquet.Document(File.Contents(Ruta), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				in
+				    Fuente
+

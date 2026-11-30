@@ -1,0 +1,100 @@
+table kpi
+	lineageTag: 7a5f8498401ef1a516d59ae8c6e431c2
+
+	column kpi
+		dataType: string
+		lineageTag: 92ad561b333033e99e8ac51c0f16ed73
+		summarizeBy: none
+		sourceColumn: kpi
+
+		annotation SummarizationSetBy = Automatic
+
+	column periodo
+		dataType: string
+		lineageTag: dbca30a1e043a56ceb2fbc6042b55a87
+		summarizeBy: none
+		sourceColumn: periodo
+
+		annotation SummarizationSetBy = Automatic
+
+	column valor
+		dataType: double
+		lineageTag: 57d83332feea450d45ef61f5d98be441
+		summarizeBy: sum
+		sourceColumn: valor
+
+		annotation SummarizationSetBy = Automatic
+
+	column unidad
+		dataType: string
+		lineageTag: ae15a72f02a6ba1356c4a2ac008e4941
+		summarizeBy: none
+		sourceColumn: unidad
+
+		annotation SummarizationSetBy = Automatic
+
+	column aditiva
+		dataType: int64
+		lineageTag: cbaa69ade238fbe8f45002af5e1e631c
+		summarizeBy: sum
+		sourceColumn: aditiva
+
+		annotation SummarizationSetBy = Automatic
+
+	column formula
+		dataType: string
+		lineageTag: b107ec3a658e1ef4826a1fb6a05d4cd5
+		summarizeBy: none
+		sourceColumn: formula
+
+		annotation SummarizationSetBy = Automatic
+
+	column grano
+		dataType: string
+		lineageTag: f607d561dc8bc9f6dd4504d01efae064
+		summarizeBy: none
+		sourceColumn: grano
+
+		annotation SummarizationSetBy = Automatic
+
+	column filtros
+		dataType: string
+		lineageTag: 81add859e92269e5d6166728b771d01b
+		summarizeBy: none
+		sourceColumn: filtros
+
+		annotation SummarizationSetBy = Automatic
+
+	column ventana
+		dataType: string
+		lineageTag: da22f635fac8afb096b89f9e8969f219
+		summarizeBy: none
+		sourceColumn: ventana
+
+		annotation SummarizationSetBy = Automatic
+
+	column denominador
+		dataType: string
+		lineageTag: 5efe864ef3863a761ee5e386957e91e8
+		summarizeBy: none
+		sourceColumn: denominador
+
+		annotation SummarizationSetBy = Automatic
+
+	column exclusiones
+		dataType: string
+		lineageTag: b2ac41431808040014d03b170dbdb1e1
+		summarizeBy: none
+		sourceColumn: exclusiones
+
+		annotation SummarizationSetBy = Automatic
+
+	partition kpi = m
+		mode: import
+		source =
+				let
+				    Ruta = RutaParquet & "\\kpi.parquet",
+				    Fuente = Parquet.Document(File.Contents(Ruta), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				in
+				    Fuente
+

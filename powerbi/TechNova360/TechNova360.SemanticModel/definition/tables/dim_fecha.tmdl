@@ -1,0 +1,132 @@
+table dim_fecha
+	lineageTag: cf982cdb770b1d27fe60c9d9d8b99972
+
+	column fecha_key
+		dataType: int64
+		lineageTag: 13fbeef4ae035ffc165d729436c2cdd8
+		summarizeBy: none
+		sourceColumn: fecha_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column fecha
+		dataType: string
+		lineageTag: 01bef62b941a74baf401194f0aa274ac
+		summarizeBy: none
+		sourceColumn: fecha
+
+		annotation SummarizationSetBy = Automatic
+
+	column anio
+		dataType: int64
+		lineageTag: 14cc26249f4285e30b9daab99225a40f
+		summarizeBy: sum
+		sourceColumn: anio
+
+		annotation SummarizationSetBy = Automatic
+
+	column mes
+		dataType: int64
+		lineageTag: c2f6e0d0d62a9b1dba5909ee7835865b
+		summarizeBy: sum
+		sourceColumn: mes
+
+		annotation SummarizationSetBy = Automatic
+
+	column dia
+		dataType: int64
+		lineageTag: 1d5774b67a219ca2bdb7e0f2dc659157
+		summarizeBy: sum
+		sourceColumn: dia
+
+		annotation SummarizationSetBy = Automatic
+
+	column dia_semana
+		dataType: int64
+		lineageTag: 0752648682255cb2bafb4b1643ea1ba9
+		summarizeBy: sum
+		sourceColumn: dia_semana
+
+		annotation SummarizationSetBy = Automatic
+
+	column nombre_dia
+		dataType: string
+		lineageTag: 49d4cfe88d123125397db6b4082062dc
+		summarizeBy: none
+		sourceColumn: nombre_dia
+
+		annotation SummarizationSetBy = Automatic
+
+	column semana_iso
+		dataType: int64
+		lineageTag: 6c39d4e899a716c5f1de52b4ba3bafee
+		summarizeBy: sum
+		sourceColumn: semana_iso
+
+		annotation SummarizationSetBy = Automatic
+
+	column mes_dia
+		dataType: string
+		lineageTag: 5a4de920c9c9460e8783a0526416a10f
+		summarizeBy: none
+		sourceColumn: mes_dia
+
+		annotation SummarizationSetBy = Automatic
+
+	column cobertura_datos
+		dataType: string
+		lineageTag: 062be4553c8a52b9942aaa796ac72f6b
+		summarizeBy: none
+		sourceColumn: cobertura_datos
+
+		annotation SummarizationSetBy = Automatic
+
+	column comparable_yoy
+		dataType: int64
+		lineageTag: 42d63d51749c3b674c12157209388634
+		summarizeBy: sum
+		sourceColumn: comparable_yoy
+
+		annotation SummarizationSetBy = Automatic
+
+	column evento_id
+		dataType: string
+		lineageTag: 5c9fd2cb83ce590d3fceee066ab8d433
+		summarizeBy: none
+		sourceColumn: evento_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column evento_familia
+		dataType: string
+		lineageTag: b0e72e0065dcdb1468f1b842c7fbfe8a
+		summarizeBy: none
+		sourceColumn: evento_familia
+
+		annotation SummarizationSetBy = Automatic
+
+	column evento_tipo
+		dataType: string
+		lineageTag: 6e24bc09a722e81c1c89cfbc30f819f9
+		summarizeBy: none
+		sourceColumn: evento_tipo
+
+		annotation SummarizationSetBy = Automatic
+
+	column evento_nombre
+		dataType: string
+		lineageTag: 9c6e08b32edf149dfffd3b29355d03c2
+		summarizeBy: none
+		sourceColumn: evento_nombre
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_fecha = m
+		mode: import
+		source =
+				let
+				    Ruta = RutaParquet & "\\dim_fecha.parquet",
+				    Fuente = Parquet.Document(File.Contents(Ruta), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				in
+				    Fuente
+

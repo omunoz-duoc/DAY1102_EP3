@@ -1,0 +1,20 @@
+model Model
+	culture: es-CL
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: es-CL
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation PBI_ProTooling = ["DevMode"]
+
+ref table comparacion
+ref table dim_canal_modalidad
+ref table dim_cliente
+ref table dim_fecha
+ref table dim_producto
+ref table dim_tienda
+ref table fact_ventas
+ref table kpi
+ref table oportunidad
+

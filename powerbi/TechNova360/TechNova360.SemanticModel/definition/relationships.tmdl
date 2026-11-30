@@ -1,0 +1,20 @@
+relationship f4cb340b33e1c3b301f0174ba78cd4cd
+	fromColumn: fact_ventas.fecha_key
+	toColumn: dim_fecha.fecha_key
+
+relationship ceaf2d3e505ccb8bcbb9aedcc6656778
+	fromColumn: fact_ventas.producto_key
+	toColumn: dim_producto.producto_key
+
+relationship cf965e0162543f7bb0c832bb374c0739
+	fromColumn: fact_ventas.tienda_key
+	toColumn: dim_tienda.tienda_key
+
+relationship 3b1ec538bfe9239efdfceed0be15ddd6
+	fromColumn: fact_ventas.canal_modalidad_key
+	toColumn: dim_canal_modalidad.canal_modalidad_key
+
+relationship b5cf98a3ab04d84115c5b751796e09e6
+	fromColumn: fact_ventas.cliente_key
+	toColumn: dim_cliente.cliente_key
+

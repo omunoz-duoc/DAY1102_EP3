@@ -1,0 +1,116 @@
+table comparacion
+	lineageTag: 857cffab654b623a6699804243a30fee
+
+	column tipo
+		dataType: string
+		lineageTag: ca77021d84ecff44da4a1403cc296973
+		summarizeBy: none
+		sourceColumn: tipo
+
+		annotation SummarizationSetBy = Automatic
+
+	column clave
+		dataType: string
+		lineageTag: 9eb79428c8e9c9cdcdcd7fa0bd5da66f
+		summarizeBy: none
+		sourceColumn: clave
+
+		annotation SummarizationSetBy = Automatic
+
+	column dias_2025
+		dataType: int64
+		lineageTag: 558778d480791278cacbb6e9951b9403
+		summarizeBy: sum
+		sourceColumn: dias_2025
+
+		annotation SummarizationSetBy = Automatic
+
+	column dias_2026
+		dataType: int64
+		lineageTag: 306cc5feaa0b8da57d2139d388636c0f
+		summarizeBy: sum
+		sourceColumn: dias_2026
+
+		annotation SummarizationSetBy = Automatic
+
+	column ventas_2025
+		dataType: int64
+		lineageTag: cdcf48c649fc938874383273baa2fb88
+		summarizeBy: sum
+		sourceColumn: ventas_2025
+
+		annotation SummarizationSetBy = Automatic
+
+	column ventas_2026
+		dataType: int64
+		lineageTag: 88effb79b4552b11557b19d84cc18dd2
+		summarizeBy: sum
+		sourceColumn: ventas_2026
+
+		annotation SummarizationSetBy = Automatic
+
+	column bruto_2025
+		dataType: int64
+		lineageTag: cd11b2c4f5371757f186e4e7c4de0349
+		summarizeBy: sum
+		sourceColumn: bruto_2025
+
+		annotation SummarizationSetBy = Automatic
+
+	column bruto_2026
+		dataType: int64
+		lineageTag: f6832d13693af9991139276b4dbe9943
+		summarizeBy: sum
+		sourceColumn: bruto_2026
+
+		annotation SummarizationSetBy = Automatic
+
+	column neto_2025
+		dataType: int64
+		lineageTag: dec11e1db36a759ae815c60a7e68ec9a
+		summarizeBy: sum
+		sourceColumn: neto_2025
+
+		annotation SummarizationSetBy = Automatic
+
+	column neto_2026
+		dataType: int64
+		lineageTag: 35bd5c18f19979bac3f42ad83fe3540e
+		summarizeBy: sum
+		sourceColumn: neto_2026
+
+		annotation SummarizationSetBy = Automatic
+
+	column clientes_2025
+		dataType: int64
+		lineageTag: 3467b381071befd0f6a84db0353eef90
+		summarizeBy: sum
+		sourceColumn: clientes_2025
+
+		annotation SummarizationSetBy = Automatic
+
+	column clientes_2026
+		dataType: int64
+		lineageTag: c9ec3c3cbceb533f29d18427c6acb79a
+		summarizeBy: sum
+		sourceColumn: clientes_2026
+
+		annotation SummarizationSetBy = Automatic
+
+	column var_neto
+		dataType: double
+		lineageTag: 22a14ee0a893dbe740fc2a16609117cc
+		summarizeBy: sum
+		sourceColumn: var_neto
+
+		annotation SummarizationSetBy = Automatic
+
+	partition comparacion = m
+		mode: import
+		source =
+				let
+				    Ruta = RutaParquet & "\\comparacion.parquet",
+				    Fuente = Parquet.Document(File.Contents(Ruta), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				in
+				    Fuente
+

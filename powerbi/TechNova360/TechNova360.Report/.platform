@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Report",
+    "displayName": "TechNova360"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "c2201e7d-6276-4a15-a705-fdd5c8de84b7"
+  }
+}

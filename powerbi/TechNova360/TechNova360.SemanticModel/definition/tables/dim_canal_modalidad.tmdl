@@ -1,0 +1,36 @@
+table dim_canal_modalidad
+	lineageTag: cf65e3ee2737aaca7c40b7816d1f6cf4
+
+	column canal_modalidad_key
+		dataType: string
+		lineageTag: b0f75d786066b0c8cdb24ed85c6620ae
+		summarizeBy: none
+		sourceColumn: canal_modalidad_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column canal
+		dataType: string
+		lineageTag: 8426dba76a74e880dce7829d790b24be
+		summarizeBy: none
+		sourceColumn: canal
+
+		annotation SummarizationSetBy = Automatic
+
+	column modalidad
+		dataType: string
+		lineageTag: 016bbd34920dd8dbebcad9fbf3f41ae5
+		summarizeBy: none
+		sourceColumn: modalidad
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_canal_modalidad = m
+		mode: import
+		source =
+				let
+				    Ruta = RutaParquet & "\\dim_canal_modalidad.parquet",
+				    Fuente = Parquet.Document(File.Contents(Ruta), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				in
+				    Fuente
+

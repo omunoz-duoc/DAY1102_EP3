@@ -40,3 +40,15 @@ env/
 *.sqlite3-*
 *.db
 *.db-*
+
+
+# Power BI - Local cache and settings
+**/.pbi/
+
+# Power BI - Local backups
+powerbi/respaldo-*/
+
+# Power BI - Binary files
+*.pbix
+*.pbit
+*.abf

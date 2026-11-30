@@ -1,0 +1,3 @@
+expression RutaParquet = "C:\Users\majoc\Proyectos\DAY1102_EP3\simulador\.salidas\ci-f67\powerbi\vigente" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: d289350f38fcd5f262b9d3b1e4c1713f
+

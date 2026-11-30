@@ -1,0 +1,8 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.1.0/schema.json",
+  "name": "ReportSection04c1e745d7f7d177f667320d",
+  "displayName": "Centro de oportunidades",
+  "displayOption": "FitToPage",
+  "height": 900,
+  "width": 1600
+}

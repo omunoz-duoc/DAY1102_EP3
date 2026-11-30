@@ -1,0 +1,288 @@
+table fact_ventas
+	lineageTag: db646fd16abbae7572dc3bd01cf5d0f6
+
+	measure 'Ventas confirmadas' = DISTINCTCOUNT(fact_ventas[id_venta])
+		formatString: #,0
+		lineageTag: 5b3c2482e8318346a9029e2b9ec1fdd3
+
+	measure 'Venta Neta' = SUM(fact_ventas[venta_neta_clp])
+		formatString: [$-es-CL]$ #,0
+		lineageTag: ee1afcd7db11f402f281273196f972c3
+
+	measure 'Venta Bruta' = SUM(fact_ventas[venta_bruta_clp])
+		formatString: [$-es-CL]$ #,0
+		lineageTag: 8d416232ef38efa60e9086c4e83a37b4
+
+	measure Notas = SUM(fact_ventas[notas_clp])
+		formatString: [$-es-CL]$ #,0
+		lineageTag: 01ff376b988fdfcaad51a9723b093882
+
+	measure Costo = SUM(fact_ventas[costo_clp])
+		formatString: [$-es-CL]$ #,0
+		lineageTag: 086e92e11abded8e6f2f58694230dc6f
+
+	measure Margen = SUM(fact_ventas[margen_clp])
+		formatString: [$-es-CL]$ #,0
+		lineageTag: cd11f8ced10aa24fb37d42b42dafe02a
+
+	measure 'Margen %' = DIVIDE([Margen], [Venta Neta])
+		formatString: 0.00%
+		lineageTag: 6e156835f3d932ffc004c9af7d000780
+
+	measure 'Venta Neta MM' = DIVIDE([Venta Neta], 1000000)
+		formatString: [$-es-CL]$ #,0 "MM CLP"
+		lineageTag: ce0ee5a76801a07e0caf23685572700e
+
+	measure 'Venta Neta mil MM' = DIVIDE([Venta Neta], 1000000000)
+		formatString: [$-es-CL]$ #,0.0 "mil MM CLP"
+		lineageTag: 79ff7a59aa21eb04c0ebf4e02615cc81
+
+	measure 'Ticket promedio' = DIVIDE([Venta Neta], [Ventas confirmadas])
+		formatString: [$-es-CL]$ #,0
+		lineageTag: 78e3f8ae974e413da845dd2433f83918
+
+	measure 'Venta identificada' = CALCULATE([Venta Neta], fact_ventas[cliente_key] <> "ANONIMO")
+		formatString: [$-es-CL]$ #,0
+		lineageTag: 606f4676664e812f7bdbd9b1f9a001a3
+
+	measure 'Venta anónima' = CALCULATE([Venta Neta], fact_ventas[cliente_key] = "ANONIMO")
+		formatString: [$-es-CL]$ #,0
+		lineageTag: d28f20aa2ac5638f5bf691fbad73c13f
+
+	measure 'Cobertura de identidad %' = DIVIDE([Venta identificada], [Venta Neta])
+		formatString: 0.00%
+		lineageTag: 1608f3950d23abf1064577faf48979fa
+
+	measure 'Neto Comparable' = CALCULATE([Venta Neta], dim_fecha[comparable_yoy] = 1)
+		formatString: [$-es-CL]$ #,0
+		lineageTag: eef0e3d6917e618431c4aaee9222ee26
+
+	measure 'Neto Comparable 2025' = CALCULATE([Neto Comparable], dim_fecha[anio] = 2025)
+		formatString: [$-es-CL]$ #,0
+		lineageTag: 8d62ad13d228fd111d2fafd7031dc390
+
+	measure 'Neto Comparable 2026' = CALCULATE([Neto Comparable], dim_fecha[anio] = 2026)
+		formatString: [$-es-CL]$ #,0
+		lineageTag: 2e17631f469c094ff9586ba91730275e
+
+	measure 'Neto Comparable MM 2025' = DIVIDE([Neto Comparable 2025], 1000000)
+		formatString: [$-es-CL]$ #,0 "MM CLP"
+		lineageTag: f7310b0431faf8c628f92e1745f122a5
+
+	measure 'Neto Comparable MM 2026' = DIVIDE([Neto Comparable 2026], 1000000)
+		formatString: [$-es-CL]$ #,0 "MM CLP"
+		lineageTag: 9af52f2b23d24cba54adba65eca472be
+
+	measure 'Var. Interanual' = DIVIDE([Neto Comparable 2026], [Neto Comparable 2025]) - 1
+		formatString: 0.00%
+		lineageTag: 49e4f76b3bb5b816c55ea330f78dac9f
+
+	measure 'Identidades maestras' = CALCULATE(DISTINCTCOUNT(dim_cliente[cliente_key]), dim_cliente[es_anonimo] = 0)
+		formatString: #,0
+		lineageTag: 4da39f8bfe5033fe20b344315653fff4
+
+	measure Compradores = CALCULATE(COUNTROWS(dim_cliente), dim_cliente[es_comprador] = 1)
+		formatString: #,0
+		lineageTag: b39f675516efb3c63f84e5905a2f90f2
+
+	measure 'Clientes activos 12m' = CALCULATE(COUNTROWS(dim_cliente), dim_cliente[activo_12m] = 1, dim_cliente[es_anonimo] = 0)
+		formatString: #,0
+		lineageTag: 3c2c2aeb953e10be3c49caf82c940954
+
+	measure 'Clientes contactables' = CALCULATE(COUNTROWS(dim_cliente), dim_cliente[contactable] = 1)
+		formatString: #,0
+		lineageTag: 25ebfeab2cf5e2131c2ea226c2c59b03
+
+	measure 'Clientes recurrentes' = CALCULATE(COUNTROWS(dim_cliente), dim_cliente[recurrente] = 1)
+		formatString: #,0
+		lineageTag: 3b6e65fb14c16a48b12a1decab9c5a25
+
+	measure 'Cobertura CRM %' = DIVIDE(CALCULATE(COUNTROWS(dim_cliente), NOT ISBLANK(dim_cliente[consentimiento_publicidad])), [Identidades maestras])
+		formatString: 0.00%
+		lineageTag: f2c138af39db45fcb93449a0c111691b
+
+	measure 'Clientes con territorio' = CALCULATE(COUNTROWS(dim_cliente), NOT ISBLANK(dim_cliente[comuna]), dim_cliente[es_anonimo] = 0)
+		formatString: #,0
+		lineageTag: e89617b9c3dcab6c48aa35b9a63c7ed7
+
+	measure 'Clientes sin territorio' = [Identidades maestras] - [Clientes con territorio]
+		formatString: #,0
+		lineageTag: f86a1bef0efa32f90a1e5a6e367e1cd2
+
+	measure 'Comunas representadas' = CALCULATE(DISTINCTCOUNT(dim_cliente[comuna]), dim_cliente[es_anonimo] = 0, NOT ISBLANK(dim_cliente[comuna]))
+		formatString: #,0
+		lineageTag: 6d670bdd6be5868fedfd726825b35ec3
+
+	measure 'Ubicaciones comerciales' = CALCULATE(COUNTROWS(dim_tienda), dim_tienda[tipo] <> "logistica", dim_tienda[tienda_key] <> "-1")
+		formatString: #,0
+		lineageTag: 8482edd51fa3760f43cef3f936a42bfa
+
+	measure 'Clientes por segmento' = CALCULATE(DISTINCTCOUNT(dim_cliente[cliente_key]), dim_cliente[es_anonimo] = 0)
+		formatString: #,0
+		lineageTag: 058b016192736e472610edb71d782284
+
+	measure 'Clientes por recencia' = CALCULATE(DISTINCTCOUNT(dim_cliente[cliente_key]), dim_cliente[es_anonimo] = 0, KEEPFILTERS(NOT ISBLANK(dim_cliente[r_score])))
+		formatString: #,0
+		lineageTag: f0ad9aec4b77c0914b36d7ff6ad9c8aa
+
+	measure 'Clientes por consentimiento' = CALCULATE(DISTINCTCOUNT(dim_cliente[cliente_key]), dim_cliente[es_anonimo] = 0)
+		formatString: #,0
+		lineageTag: e89ff1b1abc70ba62c3b0c7476fff798
+
+	measure 'Clientes por comuna' = CALCULATE(DISTINCTCOUNT(dim_cliente[cliente_key]), dim_cliente[es_anonimo] = 0, KEEPFILTERS(NOT ISBLANK(dim_cliente[comuna])))
+		formatString: #,0
+		lineageTag: d58f8314c5dc1ef0545bc6d3f2db692e
+
+	measure 'Oportunidades por regla' = COUNTROWS(oportunidad)
+		formatString: #,0
+		lineageTag: 9f91e04b794164487a3cde1fadf9de02
+
+	measure 'Oportunidades por estado' = COUNTROWS(oportunidad)
+		formatString: #,0
+		lineageTag: 7ce77fa331915d50847773884b82419c
+
+	measure 'Oportunidades contactables' = CALCULATE(DISTINCTCOUNT(oportunidad[entidad_id]), oportunidad[estado] = "contactable", oportunidad[entidad_tipo] = "cliente")
+		formatString: #,0
+		lineageTag: bc8194a24e7f4c7197a33f23f9b37fd3
+
+	measure 'Reactivación contactable' = CALCULATE(COUNTROWS(oportunidad), oportunidad[regla] = "A", oportunidad[estado] = "contactable")
+		formatString: #,0
+		lineageTag: 3325e476f2995e3f0fce8e9947a37473
+
+	measure 'Retención contactable' = CALCULATE(COUNTROWS(oportunidad), oportunidad[regla] = "B", oportunidad[estado] = "contactable")
+		formatString: #,0
+		lineageTag: 48d337e327630fb9cd1ea378d063854a
+
+	measure 'Clientes análisis interno' = CALCULATE(DISTINCTCOUNT(oportunidad[entidad_id]), oportunidad[regla] = "B", oportunidad[estado] = "analisis_interno", oportunidad[entidad_tipo] = "cliente")
+		formatString: #,0
+		lineageTag: 140d0acd67c005c4b8afeafbeb01c725
+
+	measure 'Combinaciones exploratorias' = CALCULATE(COUNTROWS(oportunidad), oportunidad[regla] = "D", oportunidad[estado] = "analisis_interno", oportunidad[entidad_tipo] = "categoria_evento")
+		formatString: #,0
+		lineageTag: fb12df1350299cec8e68348cba76885e
+
+	measure 'Combinaciones evidencia insuficiente' = CALCULATE(COUNTROWS(oportunidad), oportunidad[regla] = "D", oportunidad[estado] = "evidencia_insuficiente", oportunidad[entidad_tipo] = "categoria_evento")
+		formatString: #,0
+		lineageTag: 5d17bfaca390f5f9647b8298dfbccecb
+
+	column id_venta
+		dataType: string
+		lineageTag: 520a85035488515ef61a8949b3634526
+		summarizeBy: none
+		sourceColumn: id_venta
+
+		annotation SummarizationSetBy = Automatic
+
+	column fecha_key
+		dataType: int64
+		lineageTag: ca9ef91e799ece8a1197c2050937f50f
+		summarizeBy: none
+		sourceColumn: fecha_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column producto_key
+		dataType: string
+		lineageTag: 8f89c07a97dec773fd894fb3f7cf658c
+		summarizeBy: none
+		sourceColumn: producto_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column tienda_key
+		dataType: string
+		lineageTag: 75b30f519f8359a87eaee47d5ea19e59
+		summarizeBy: none
+		sourceColumn: tienda_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column canal_modalidad_key
+		dataType: string
+		lineageTag: 12e647a2a73df5ce299d1f142a183b73
+		summarizeBy: none
+		sourceColumn: canal_modalidad_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column cliente_key
+		dataType: string
+		lineageTag: fd12ff1d830117ef0330704f80bf1015
+		summarizeBy: none
+		sourceColumn: cliente_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column cantidad
+		dataType: int64
+		lineageTag: 932458dff756f4b51ba7f59dd0e3ff7a
+		summarizeBy: sum
+		sourceColumn: cantidad
+
+		annotation SummarizationSetBy = Automatic
+
+	column venta_bruta_clp
+		dataType: int64
+		lineageTag: 9295ac422768f32423163ea667180e6e
+		summarizeBy: sum
+		sourceColumn: venta_bruta_clp
+
+		annotation SummarizationSetBy = Automatic
+
+	column notas_clp
+		dataType: int64
+		lineageTag: f0155a2ac3b3084cd4cbf00a845efb68
+		summarizeBy: sum
+		sourceColumn: notas_clp
+
+		annotation SummarizationSetBy = Automatic
+
+	column venta_neta_clp
+		dataType: int64
+		lineageTag: 62e276af4e0c5d9563806cd8850ea3f5
+		summarizeBy: sum
+		sourceColumn: venta_neta_clp
+
+		annotation SummarizationSetBy = Automatic
+
+	column costo_clp
+		dataType: int64
+		lineageTag: e0a4a99f833af4e1cea27c2c539e6e9b
+		summarizeBy: sum
+		sourceColumn: costo_clp
+
+		annotation SummarizationSetBy = Automatic
+
+	column margen_clp
+		dataType: int64
+		lineageTag: 0a2e632b87bfb04c72711d81cb6e4edb
+		summarizeBy: sum
+		sourceColumn: margen_clp
+
+		annotation SummarizationSetBy = Automatic
+
+	column origen_datos
+		dataType: string
+		lineageTag: 147e2c5875d5ec7091750197515d9c86
+		summarizeBy: none
+		sourceColumn: origen_datos
+
+		annotation SummarizationSetBy = Automatic
+
+	column comparable_yoy
+		dataType: int64
+		lineageTag: 42c31b5c0d6a236882cc863b00c85242
+		summarizeBy: sum
+		sourceColumn: comparable_yoy
+
+		annotation SummarizationSetBy = Automatic
+
+	partition fact_ventas = m
+		mode: import
+		source =
+				let
+				    Ruta = RutaParquet & "\\fact_ventas.parquet",
+				    Fuente = Parquet.Document(File.Contents(Ruta), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				in
+				    Fuente
+

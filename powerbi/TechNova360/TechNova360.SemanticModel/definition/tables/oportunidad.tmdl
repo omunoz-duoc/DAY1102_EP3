@@ -1,0 +1,206 @@
+table oportunidad
+	lineageTag: fc63a7916616a3ed2fc2684d06a437d0
+
+	column oportunidad_id
+		dataType: string
+		lineageTag: 27757bad245a89d555f79ed300acea51
+		summarizeBy: none
+		sourceColumn: oportunidad_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column regla
+		dataType: string
+		lineageTag: 59b1c8f724e686d48014eb95c7bb0079
+		summarizeBy: none
+		sourceColumn: regla
+
+		annotation SummarizationSetBy = Automatic
+
+	column version_regla
+		dataType: string
+		lineageTag: 9f10db5ecf995a71368037364e069115
+		summarizeBy: none
+		sourceColumn: version_regla
+
+		annotation SummarizationSetBy = Automatic
+
+	column tipo
+		dataType: string
+		lineageTag: 8a7f60512979bff53cb1d97012c0e89f
+		summarizeBy: none
+		sourceColumn: tipo
+
+		annotation SummarizationSetBy = Automatic
+
+	column c360_publish_id
+		dataType: string
+		lineageTag: f8fec009aa4bd95d5aa6293ae32eee04
+		summarizeBy: none
+		sourceColumn: c360_publish_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column entidad_tipo
+		dataType: string
+		lineageTag: a61ada463281feafe8cd97cd95ae8228
+		summarizeBy: none
+		sourceColumn: entidad_tipo
+
+		annotation SummarizationSetBy = Automatic
+
+	column entidad_id
+		dataType: string
+		lineageTag: ae85aadd8e084582819313d5e3c04d93
+		summarizeBy: none
+		sourceColumn: entidad_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column evidencia
+		dataType: string
+		lineageTag: df957aba09720e1595cd8e403af5d335
+		summarizeBy: none
+		sourceColumn: evidencia
+
+		annotation SummarizationSetBy = Automatic
+
+	column accion_sugerida
+		dataType: string
+		lineageTag: f480dc59b2888bea86d7bc4e28f66e2a
+		summarizeBy: none
+		sourceColumn: accion_sugerida
+
+		annotation SummarizationSetBy = Automatic
+
+	column prioridad
+		dataType: string
+		lineageTag: 41e1fffc63dbfe1e9fd1cc3a0593ee4f
+		summarizeBy: none
+		sourceColumn: prioridad
+
+		annotation SummarizationSetBy = Automatic
+
+	column prioridad_motivo
+		dataType: string
+		lineageTag: c517ac605f4642b18f12764b5de01c2b
+		summarizeBy: none
+		sourceColumn: prioridad_motivo
+
+		annotation SummarizationSetBy = Automatic
+
+	column estado
+		dataType: string
+		lineageTag: 5b480736bab31916dc7479d60f0cce5f
+		summarizeBy: none
+		sourceColumn: estado
+
+		annotation SummarizationSetBy = Automatic
+
+	column restricciones
+		dataType: string
+		lineageTag: 2042fb9d14b1793ee8ae74dddd705537
+		summarizeBy: none
+		sourceColumn: restricciones
+
+		annotation SummarizationSetBy = Automatic
+
+	column consentimiento
+		dataType: string
+		lineageTag: 482f73d2073f1f9d89a59476ffd3556e
+		summarizeBy: none
+		sourceColumn: consentimiento
+
+		annotation SummarizationSetBy = Automatic
+
+	column fecha_generacion
+		dataType: string
+		lineageTag: 5eddd0d776dacbd54712e0c0f09f4a15
+		summarizeBy: none
+		sourceColumn: fecha_generacion
+
+		annotation SummarizationSetBy = Automatic
+
+	column evento_familia
+		dataType: string
+		lineageTag: ac9c8d3baf8e97684d7a41477409e686
+		summarizeBy: none
+		sourceColumn: evento_familia
+
+		annotation SummarizationSetBy = Automatic
+
+	column categoria_evento
+		dataType: string
+		lineageTag: 55994de4aa758eb263b949164f07a603
+		summarizeBy: none
+		sourceColumn: categoria_evento
+
+		annotation SummarizationSetBy = Automatic
+
+	column indice_2025
+		dataType: double
+		lineageTag: c457bfb3cd64cb786940189953e2c280
+		summarizeBy: sum
+		sourceColumn: indice_2025
+
+		annotation SummarizationSetBy = Automatic
+
+	column indice_2026
+		dataType: double
+		lineageTag: 60e6df5ff1815252de4da0787853e4fc
+		summarizeBy: sum
+		sourceColumn: indice_2026
+
+		annotation SummarizationSetBy = Automatic
+
+	column cobertura_2025
+		dataType: int64
+		lineageTag: 1c53f4e8fb7d8e882019a198c99b717b
+		summarizeBy: sum
+		sourceColumn: cobertura_2025
+
+		annotation SummarizationSetBy = Automatic
+
+	column cobertura_2026
+		dataType: int64
+		lineageTag: 01874a135f584276e53438b05a1ee2e9
+		summarizeBy: sum
+		sourceColumn: cobertura_2026
+
+		annotation SummarizationSetBy = Automatic
+
+	column umbral_evento
+		dataType: double
+		lineageTag: 9eb50fbabe58f01fb730bb4141d1f1c6
+		summarizeBy: sum
+		sourceColumn: umbral_evento
+
+		annotation SummarizationSetBy = Automatic
+
+	column restriccion_breve
+		dataType: string
+		lineageTag: 8e43efdf946db6676c16be7acbdf08ca
+		summarizeBy: none
+		sourceColumn: restriccion_breve
+
+		annotation SummarizationSetBy = Automatic
+
+	partition oportunidad = m
+		mode: import
+		source =
+				let
+				    Ruta = RutaParquet & "\\oportunidad.parquet",
+				    Fuente = Parquet.Document(File.Contents(Ruta), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null]),
+				    ConJson = Table.AddColumn(Fuente, "_evidencia_json", each try Json.Document([evidencia]) otherwise null, type nullable record),
+				    ConFamilia = Table.AddColumn(ConJson, "evento_familia", each try Text.From(Record.FieldOrDefault([_evidencia_json], "familia", null)) otherwise null, type nullable text),
+				    ConCategoria = Table.AddColumn(ConFamilia, "categoria_evento", each try Text.From(Record.FieldOrDefault([_evidencia_json], "categoria", null)) otherwise null, type nullable text),
+				    ConIndice2025 = Table.AddColumn(ConCategoria, "indice_2025", each try Number.From(Record.FieldOrDefault(Record.FieldOrDefault([_evidencia_json], "2025", []), "indice", null)) otherwise null, type nullable number),
+				    ConIndice2026 = Table.AddColumn(ConIndice2025, "indice_2026", each try Number.From(Record.FieldOrDefault(Record.FieldOrDefault([_evidencia_json], "2026", []), "indice", null)) otherwise null, type nullable number),
+				    ConCobertura2025 = Table.AddColumn(ConIndice2026, "cobertura_2025", each try Int64.From(Record.FieldOrDefault(Record.FieldOrDefault([_evidencia_json], "2025", []), "dias_cubiertos", null)) otherwise null, Int64.Type),
+				    ConCobertura2026 = Table.AddColumn(ConCobertura2025, "cobertura_2026", each try Int64.From(Record.FieldOrDefault(Record.FieldOrDefault([_evidencia_json], "2026", []), "dias_cubiertos", null)) otherwise null, Int64.Type),
+				    ConUmbral = Table.AddColumn(ConCobertura2026, "umbral_evento", each try Number.From(Record.FieldOrDefault([_evidencia_json], "umbral", null)) otherwise null, type nullable number),
+				    ConRestriccion = Table.AddColumn(ConUmbral, "restriccion_breve", each if [restricciones] = null then null else Text.Start([restricciones], 92), type nullable text),
+				    Resultado = Table.RemoveColumns(ConRestriccion, {"_evidencia_json"})
+				in
+				    Resultado
+

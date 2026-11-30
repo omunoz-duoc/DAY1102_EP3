@@ -1,0 +1,68 @@
+table dim_tienda
+	lineageTag: 2c3274093e1a7718676dd4ffcef42d4d
+
+	column tienda_key
+		dataType: string
+		lineageTag: 1efcd4a0da4c940edf6ed95052f4b0a7
+		summarizeBy: none
+		sourceColumn: tienda_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column etiqueta
+		dataType: string
+		lineageTag: 1ec2d30192f95b2e0d64f270de25e8e1
+		summarizeBy: none
+		sourceColumn: etiqueta
+
+		annotation SummarizationSetBy = Automatic
+
+	column tipo
+		dataType: string
+		lineageTag: 049a10b2b9573ee0e01a951164ade469
+		summarizeBy: none
+		sourceColumn: tipo
+
+		annotation SummarizationSetBy = Automatic
+
+	column comuna_candidata
+		dataType: string
+		lineageTag: b81ebccdc6e94bc3f7f2d7464cb7403e
+		summarizeBy: none
+		sourceColumn: comuna_candidata
+
+		annotation SummarizationSetBy = Automatic
+
+	column cut_candidato
+		dataType: string
+		lineageTag: 0b69a62b70e56dea402779376e882001
+		summarizeBy: none
+		sourceColumn: cut_candidato
+
+		annotation SummarizationSetBy = Automatic
+
+	column region_candidata
+		dataType: string
+		lineageTag: 2210b088abf92c24df11c4eb4e8683aa
+		summarizeBy: none
+		sourceColumn: region_candidata
+
+		annotation SummarizationSetBy = Automatic
+
+	column estado_ubicacion
+		dataType: string
+		lineageTag: 84a6f5d91972a3b40644a81c76900dae
+		summarizeBy: none
+		sourceColumn: estado_ubicacion
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_tienda = m
+		mode: import
+		source =
+				let
+				    Ruta = RutaParquet & "\\dim_tienda.parquet",
+				    Fuente = Parquet.Document(File.Contents(Ruta), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				in
+				    Fuente
+

@@ -1,0 +1,172 @@
+table dim_cliente
+	lineageTag: bbcc2b678f23afef45646f51c096280b
+
+	column cliente_key
+		dataType: string
+		lineageTag: 70d63f10992dbd2ea054dc5150dc9344
+		summarizeBy: none
+		sourceColumn: cliente_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column es_anonimo
+		dataType: int64
+		lineageTag: d2ad83286007e64fbf9969b06c726667
+		summarizeBy: sum
+		sourceColumn: es_anonimo
+
+		annotation SummarizationSetBy = Automatic
+
+	column atributos_al_corte
+		dataType: string
+		lineageTag: ba798297b1f68a7447a94ad21aac49b1
+		summarizeBy: none
+		sourceColumn: atributos_al_corte
+
+		annotation SummarizationSetBy = Automatic
+
+	column origen_identidad
+		dataType: string
+		lineageTag: dfed73183af07eed09f000062a7833d4
+		summarizeBy: none
+		sourceColumn: origen_identidad
+
+		annotation SummarizationSetBy = Automatic
+
+	column calidad_identidad
+		dataType: string
+		lineageTag: 96ebb073271ac9be488adae15b390614
+		summarizeBy: none
+		sourceColumn: calidad_identidad
+
+		annotation SummarizationSetBy = Automatic
+
+	column elegible_rfm
+		dataType: double
+		lineageTag: d366f4fafa186f18f3cedc5477526ed1
+		summarizeBy: sum
+		sourceColumn: elegible_rfm
+
+		annotation SummarizationSetBy = Automatic
+
+	column es_comprador
+		dataType: double
+		lineageTag: 22060c9d58bbd1937b8fc504627ac68c
+		summarizeBy: sum
+		sourceColumn: es_comprador
+
+		annotation SummarizationSetBy = Automatic
+
+	column recurrente
+		dataType: double
+		lineageTag: 91eebff285625d70967969e8e3843f7a
+		summarizeBy: sum
+		sourceColumn: recurrente
+
+		annotation SummarizationSetBy = Automatic
+
+	column activo_12m
+		dataType: double
+		lineageTag: 01e02767f24243a621cbe313ce9ae395
+		summarizeBy: sum
+		sourceColumn: activo_12m
+
+		annotation SummarizationSetBy = Automatic
+
+	column segmento
+		dataType: string
+		lineageTag: 482abc8a4fd4b9486c53629318559571
+		summarizeBy: none
+		sourceColumn: segmento
+
+		annotation SummarizationSetBy = Automatic
+
+	column r_score
+		dataType: double
+		lineageTag: a7e6ed71e3a9839a4ed7e841ab527249
+		summarizeBy: sum
+		sourceColumn: r_score
+
+		annotation SummarizationSetBy = Automatic
+
+	column f_score
+		dataType: double
+		lineageTag: 3171c0253fe88cc19b57f96ef170e42f
+		summarizeBy: sum
+		sourceColumn: f_score
+
+		annotation SummarizationSetBy = Automatic
+
+	column m_score
+		dataType: double
+		lineageTag: 6597149023eb57ce9f4bd6cc96708cd0
+		summarizeBy: sum
+		sourceColumn: m_score
+
+		annotation SummarizationSetBy = Automatic
+
+	column fm_score
+		dataType: double
+		lineageTag: d01db7d8bb1709aae4790deaad80a8f4
+		summarizeBy: sum
+		sourceColumn: fm_score
+
+		annotation SummarizationSetBy = Automatic
+
+	column consentimiento_publicidad
+		dataType: string
+		lineageTag: 3cb9188529db5ae17dcae320c1989641
+		summarizeBy: none
+		sourceColumn: consentimiento_publicidad
+
+		annotation SummarizationSetBy = Automatic
+
+	column contactable
+		dataType: double
+		lineageTag: 27faa5d07794276d5d61a709bf7c5388
+		summarizeBy: sum
+		sourceColumn: contactable
+
+		annotation SummarizationSetBy = Automatic
+
+	column cohorte_primera_compra
+		dataType: string
+		lineageTag: cc6826177a905a4396f0cf0a87db7b50
+		summarizeBy: none
+		sourceColumn: cohorte_primera_compra
+
+		annotation SummarizationSetBy = Automatic
+
+	column comuna
+		dataType: string
+		lineageTag: 293f76571aca1c1d65e34cb38070d94e
+		summarizeBy: none
+		sourceColumn: comuna
+
+		annotation SummarizationSetBy = Automatic
+
+	column region
+		dataType: string
+		lineageTag: 79edeba897a30ad4de9dd76ce073ca2a
+		summarizeBy: none
+		sourceColumn: region
+
+		annotation SummarizationSetBy = Automatic
+
+	column digital_2025_eventos
+		dataType: double
+		lineageTag: 3779e436466b8dd00fce71e236cf632c
+		summarizeBy: sum
+		sourceColumn: digital_2025_eventos
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_cliente = m
+		mode: import
+		source =
+				let
+				    Ruta = RutaParquet & "\\dim_cliente.parquet",
+				    Fuente = Parquet.Document(File.Contents(Ruta), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				in
+				    Fuente
+
