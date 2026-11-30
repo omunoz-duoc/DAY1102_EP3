@@ -81,6 +81,13 @@ CREATE TABLE IF NOT EXISTS gold_mart_checkout_minuto (
     PRIMARY KEY (minuto_utc, dispositivo)
 );
 
+-- Membresía del mismo cierre para contar sesiones únicas entre dispositivos y minutos.
+CREATE TABLE IF NOT EXISTS gold_checkout_sesiones (
+    minuto_utc TEXT NOT NULL REFERENCES ctl_ventanas_web (minuto_utc) ON DELETE CASCADE,
+    id_sesion  TEXT NOT NULL,
+    PRIMARY KEY (minuto_utc, id_sesion)
+);
+
 -- ------------------------------------------------------------------ serving: Gold cerrado > Silver abierto
 CREATE VIEW IF NOT EXISTS serving_checkout_minuto AS
 SELECT g.minuto_utc, g.dispositivo, g.intentos, g.errores_5xx,

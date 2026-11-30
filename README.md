@@ -139,7 +139,7 @@ warehouse.sqlite              Silver + Gold + Serving + control  (generado, no v
 ```bash
 uv venv && source .venv/bin/activate   # o: python -m venv .venv
 uv pip install -e ".[dev]"             # o: pip install -e ".[dev]"; versiones probadas en requirements.txt
-python -m pytest                        # 46 pruebas de aceptación
+python -m pytest
 ```
 
 Variables de entorno opcionales: `TNR_INPUT_DIR`, `TNR_BRONZE_DIR`, `TNR_PARQUET_DIR`, `TNR_WAREHOUSE_PATH`, `TNR_POSTVENTA_URL` (por defecto `http://127.0.0.1:8766/ordenes`), `TNR_WEB_URL` (por defecto `http://127.0.0.1:8765/eventos`), `TNR_TZ`, `TNR_CORTE`, `TNR_SIM_INICIO` y `TNR_SIM_FIN`.
@@ -179,6 +179,90 @@ python -m tnr serve dashboard            # http://127.0.0.1:8050/comercial y /op
 ```
 
 Todas las tareas están en `tnr.tasks` como funciones que devuelven un `dict` serializable, así que un orquestador como Airflow (con `PythonOperator` o `BashOperator`) puede invocarlas sin cambios.
+
+### Demo de checkout en vivo
+
+El simulador genera solicitudes de checkout con la hora actual y las envía por HTTP a `POST /eventos`. El receptor archiva las recepciones en Bronze y publica en Silver. Operaciones consulta Serving cada 3 segundos e incluye el minuto actual y los nueve anteriores.
+
+En la **terminal 1**, crea un entorno de datos para la demo y arranca el receptor. Conserva la ruta impresa para la terminal del dashboard.
+
+```bash
+TNR_DEMO_DIR=$(mktemp -d)
+echo "$TNR_DEMO_DIR"
+export TNR_WAREHOUSE_PATH="$TNR_DEMO_DIR/warehouse.sqlite"
+export TNR_BRONZE_DIR="$TNR_DEMO_DIR/bronze"
+export TNR_PARQUET_DIR="$TNR_DEMO_DIR/parquet"
+python -m tnr init
+python -m tnr serve web
+```
+
+En la **terminal 2**, usa la misma ruta y abre `http://127.0.0.1:8050/operaciones`.
+
+```bash
+TNR_DEMO_DIR=/tmp/ruta-impresa-en-la-terminal-1
+TNR_WAREHOUSE_PATH="$TNR_DEMO_DIR/warehouse.sqlite" python -m tnr serve dashboard
+```
+
+En la **terminal 3**, inicia un ciclo con 60 segundos de tráfico normal, 60 de fallas móviles y 60 de recuperación.
+
+```bash
+python -m tnr simulate web --interval 0.5 --duration 180 --seed 42
+```
+
+Para controlar la demo manualmente, usa `--scenario normal`, `--scenario mobile-outage` o `--scenario recovery`. Puedes cambiar la duración de cada fase automática con `--phase-seconds`. Si omites `--duration`, usa Ctrl+C para detener el simulador y ver el recuento de envíos. La tasa de los últimos 10 minutos conserva los errores de la fase anterior hasta que salgan del intervalo. El gráfico por minuto permite distinguir la recuperación antes.
+
+Selecciona **Histórico** en Operaciones para consultar el periodo fijo de la guía. Si reutilizas un warehouse anterior a este cambio, ejecuta `python -m tnr init` con su configuración para agregar la tabla de sesiones de los cierres. Puedes volver a cerrar una ventana antigua desde Bronze para reconstruir su conjunto exacto de sesiones.
+
+### Demo en Google Compute Engine
+
+El archivo `compose.yaml` ejecuta los dos dashboards, el receptor privado y el simulador en una VM. La primera ejecución carga las fuentes docentes, publica el mart comercial y prepara el panel de stock. SQLite, Bronze y Parquet viven en un volumen Docker que se conserva al detener la VM. El dashboard escucha en el puerto 8050 de la interfaz local de la VM.
+
+En un proyecto con facturación habilitada y una red que permita tu acceso SSH, crea una VM Debian. Ajusta el proyecto y la zona a tu cuenta. El script de inicio instala Docker y Compose.
+
+```bash
+TNR_PROJECT=mi-proyecto
+TNR_ZONE=us-central1-a
+TNR_VM=tnr-demo
+
+gcloud services enable compute.googleapis.com --project="$TNR_PROJECT"
+gcloud compute instances create "$TNR_VM" --project="$TNR_PROJECT" --zone="$TNR_ZONE" \
+  --machine-type=e2-small --image-family=debian-13 --image-project=debian-cloud \
+  --boot-disk-type=pd-standard --boot-disk-size=20GB --no-service-account --no-scopes \
+  --metadata-from-file=startup-script=deploy/gce-startup.sh
+```
+
+Desde la raíz del repositorio, envía los archivos de la aplicación. El archivo excluye las bases locales y sus salidas regenerables.
+
+```bash
+TNR_BUNDLE=$(mktemp)
+tar -czf "$TNR_BUNDLE" --exclude='data/bronze' --exclude='data/parquet' \
+  --exclude='data/ventas_origen.sqlite*' --exclude='__pycache__' --exclude='*.egg-info' \
+  .dockerignore Dockerfile compose.yaml pyproject.toml requirements.txt deploy src sql data
+gcloud compute scp "$TNR_BUNDLE" "$TNR_VM:tnr-demo.tar.gz" --project="$TNR_PROJECT" --zone="$TNR_ZONE"
+gcloud compute ssh "$TNR_VM" --project="$TNR_PROJECT" --zone="$TNR_ZONE" \
+  --command='mkdir -p tnr-demo && tar -xzf tnr-demo.tar.gz -C tnr-demo && cd tnr-demo && sudo docker compose build bootstrap && sudo docker compose up -d --wait'
+```
+
+Para acceso privado, deja abierto este túnel y visita `http://127.0.0.1:8050/comercial` o `http://127.0.0.1:8050/operaciones`. Si tu red usa IAP, agrega `--tunnel-through-iap` a las llamadas `gcloud compute ssh` y `scp`.
+
+```bash
+gcloud compute ssh "$TNR_VM" --project="$TNR_PROJECT" --zone="$TNR_ZONE" \
+  -- -N -L 8050:127.0.0.1:8050
+```
+
+Para publicar en un dominio propio, asigna una IP externa estática a la VM, configura el registro DNS `A` del dominio o subdominio hacia esa IP y habilita TCP 80 y 443 para esta VM. Dentro de `tnr-demo`, agrega `TNR_PUBLIC_DOMAIN=dashboard.ejemplo.cl` al archivo `.env` y arranca Caddy. Caddy obtiene el certificado HTTPS y publica `/comercial` y `/operaciones`. El receptor de eventos permanece en la red interna de Compose.
+
+```bash
+sudo docker compose up -d website
+sudo docker compose logs --tail=30 website
+```
+
+Detén la VM después de la demo y vuelve a iniciarla cuando la necesites. Docker inicia los servicios al volver a encenderla. Para revisar su estado, usa `sudo docker compose ps` en `tnr-demo` dentro de la VM.
+
+```bash
+gcloud compute instances stop "$TNR_VM" --project="$TNR_PROJECT" --zone="$TNR_ZONE"
+gcloud compute instances start "$TNR_VM" --project="$TNR_PROJECT" --zone="$TNR_ZONE"
+```
 
 ## 9. Etapas del pipeline
 
@@ -251,7 +335,7 @@ Para cada SKU × ubicación, el saldo toma el último snapshot válido al corte 
 
 - SQLite comparte la base entre el receptor y la UI gracias a WAL, pero no está pensado para alta concurrencia de escritura.
 - El cierre de ventanas y de stock se ejecuta a pedido (`close`); no hay un planificador ni una marca de agua automática.
-- El productor de eventos web y el servidor de postventa reales viven en otro proyecto; este repositorio incluye un productor mínimo (`replay`) y pruebas con un servidor en proceso.
+- Para demostraciones locales se incluyen el simulador web (`simulate`), el reproductor de archivos (`replay`) y la API de postventa de prueba.
 - La resolución de identidad en revisión es manual: las fichas quedan en `etl_revision` con un `customer_id` provisional.
 - Los dashboards están diseñados solo para modo claro.
 

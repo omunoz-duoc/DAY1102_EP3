@@ -1,0 +1,3 @@
+{$TNR_PUBLIC_DOMAIN} {
+	reverse_proxy dashboard:8050
+}

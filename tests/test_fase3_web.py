@@ -109,6 +109,28 @@ def test_cierre_con_corte_de_ingesta_excluye_lo_posterior(web):
     assert (c["errores_5xx"], c["intentos"], c["estado_ventana"]) == (5, 20, "reproceso_pendiente")
 
 
+def test_sesiones_respeta_cierre_y_deduplica_entre_minutos(web):
+    cfg, post, _ = web
+
+    def error(evento, sesion, minuto, dispositivo):
+        return post(json.dumps({"id_evento": evento, "timestamp": minuto, "id_sesion": sesion,
+                                "usuario": {"dispositivo": dispositivo},
+                                "evento": {"tipo": "checkout_request", "codigo_http": 503}}).encode())
+
+    error("A", "sesion-1", MIN_1300, "mobile")
+    error("B", "sesion-1", MIN_1300, "desktop")
+    tasks.close_web(MIN_1300, cfg=cfg)
+    error("C", "sesion-tardia", MIN_1300, "mobile")
+    error("D", "sesion-1", MIN_1301, "mobile")
+
+    fin = "2025-12-26T13:02:00-03:00"
+    s = tasks.serving_web(MIN_1300, fin, cfg=cfg)
+    assert (s["intentos"], s["errores_5xx"], s["sesiones_afectadas"]) == (3, 3, 1)
+    tasks.close_web(MIN_1300, cfg=cfg)
+    s = tasks.serving_web(MIN_1300, fin, cfg=cfg)
+    assert (s["intentos"], s["errores_5xx"], s["sesiones_afectadas"]) == (4, 4, 2)
+
+
 def test_payload_incompatible_va_a_revision_y_invalido_se_rechaza(web):
     cfg, post, _ = web
     linea = json.loads(STREAM.read_text().splitlines()[40])           # SIM-001-R

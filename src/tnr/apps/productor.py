@@ -1,6 +1,4 @@
-"""Productor mínimo: reenvía un JSONL línea a línea con POST /eventos en el orden del archivo.
-
-El productor real vive en otro proyecto; este sirve para la defensa y las pruebas."""
+"""Cliente HTTP de eventos y reproducción de archivos JSONL en orden."""
 from __future__ import annotations
 
 import time
@@ -16,8 +14,13 @@ def http_post(url: str, timeout: float = 5.0) -> Post:
     session = requests.Session()
 
     def _post(body: bytes) -> tuple[int, dict]:
-        r = session.post(url, data=body, headers={"Content-Type": "application/json"}, timeout=timeout)
-        return r.status_code, r.json()
+        r = session.post(url, data=body, headers={"Content-Type": "application/json"}, timeout=timeout,
+                         allow_redirects=False)
+        try:
+            decoded = r.json()
+        except requests.exceptions.JSONDecodeError:
+            decoded = None
+        return r.status_code, decoded if isinstance(decoded, dict) else {}
     return _post
 
 

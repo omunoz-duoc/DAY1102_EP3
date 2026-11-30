@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -12,6 +13,16 @@ from tnr import tasks
 
 def _print(obj) -> None:
     print(json.dumps(obj, indent=2, ensure_ascii=False, default=str))
+
+
+def _segundos_positivos(value: str) -> float:
+    try:
+        seconds = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("se requieren segundos (> 0)") from exc
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise argparse.ArgumentTypeError("se requieren segundos finitos (> 0)")
+    return seconds
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -96,6 +107,17 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument("--hasta", type=int, help="Última línea incluida")
     rep.add_argument("--delay", type=float, default=0.0, help="Segundos entre envíos")
 
+    from tnr.apps.simulador import ESCENARIOS
+    sim = sub.add_parser("simulate", help="Generar tráfico sintético de checkout en vivo")
+    sim.add_argument("app", choices=["web"])
+    sim.add_argument("--url", default=os.environ.get("TNR_WEB_URL", "http://127.0.0.1:8765/eventos"))
+    sim.add_argument("--interval", type=_segundos_positivos, default=1.0, help="Segundos entre eventos (default 1)")
+    sim.add_argument("--duration", type=_segundos_positivos, help="Segundos de simulación (default hasta Ctrl+C)")
+    sim.add_argument("--scenario", choices=ESCENARIOS, default="auto", help="Fase fija o ciclo automático (default auto)")
+    sim.add_argument("--phase-seconds", type=_segundos_positivos, default=60.0,
+                     help="Segundos por fase automática (default 60)")
+    sim.add_argument("--seed", type=int, help="Semilla para los atributos aleatorios")
+
     clo = sub.add_parser("close", help="Cerrar una ventana desde Bronze")
     clo.add_argument("app", choices=["web", "inventario"])
     clo.add_argument("--minuto", help="web: inicio del minuto, ej. 2025-12-26T13:00:00-03:00")
@@ -174,6 +196,14 @@ def main(argv: list[str] | None = None) -> int:
             replay(path, http_post(args.url), desde=args.desde, hasta=args.hasta, delay=args.delay,
                    on_response=lambda n, st, b: print(f"{n:>4} {st} {b.get('estado', b.get('error'))}"
                                                       f" {b.get('id_recepcion')}", flush=True))
+        elif args.cmd == "simulate":
+            from tnr.apps.productor import http_post
+            from tnr.apps.simulador import simular
+            res = simular(http_post(args.url, timeout=2.0), intervalo=args.interval, duracion=args.duration,
+                          escenario=args.scenario, segundos_por_fase=args.phase_seconds, seed=args.seed,
+                          informar=lambda msg: print(msg, file=sys.stderr, flush=True))
+            _print(res)
+            return int(res["fallidos"] > 0)
         elif args.cmd == "close" and args.app == "inventario":
             _print(tasks.close_stock(args.corte, args.corte_ingesta))
         elif args.cmd == "close":
