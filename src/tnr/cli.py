@@ -31,6 +31,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("init", help="Crear directorios y esquema SQL")
 
+    spd = sub.add_parser("speed", help="Integración digital con Speed: manifiesto y conciliación de compras web")
+    spd_actions = spd.add_subparsers(dest="action", required=True)
+    for action in ("init", "manifest", "conciliar", "status"):
+        command = spd_actions.add_parser(action)
+        command.add_argument("--warehouse", type=Path, required=True)
+        if action == "manifest":
+            command.add_argument("--corte", required=True, help="Fecha de negocio máxima incluida (AAAA-MM-DD)")
+            command.add_argument("--output", type=Path, required=True, help="Directorio de intercambio")
+
     ext = sub.add_parser("external", help="Snapshots oficiales y validación comercial")
     ext_actions = ext.add_subparsers(dest="action", required=True)
     for action in ("init", "ingest", "verify"):
@@ -142,6 +151,15 @@ def main(argv: list[str] | None = None) -> int:
             _print(tasks.external(**{k: v for k, v in vars(args).items() if k != "cmd"}))
         except (OSError, ValueError, KeyError, AcquisitionError, SQLAlchemyError) as exc:
             print(f"External: {exc}", file=sys.stderr)
+            return 1
+        return 0
+    if args.cmd == "speed":
+        from sqlalchemy.exc import SQLAlchemyError
+
+        try:
+            _print(tasks.speed(**{k: v for k, v in vars(args).items() if k != "cmd"}))
+        except (OSError, ValueError, KeyError, SQLAlchemyError) as exc:
+            print(f"Speed: {exc}", file=sys.stderr)
             return 1
         return 0
     if args.cmd == "hubspot":

@@ -127,6 +127,27 @@ def external(action: str, warehouse: Path, *, source: str | None = None, corte: 
     return pipeline.ingest(isolated, instance, reproceso=reproceso)
 
 
+def speed(action: str, warehouse: Path, *, corte: str | None = None, output: Path | None = None,
+          cfg: Config | None = None) -> dict[str, Any]:
+    """Fase 5.2: manifiesto de compras Online 2026 y conciliación de compras web (lectura de Speed)."""
+    from dataclasses import replace
+    from pathlib import Path
+    from tnr.ingest import speed as pipeline
+
+    warehouse = Path(warehouse).resolve(strict=True)
+    base = cfg or Config.from_env()
+    isolated = replace(base, warehouse_path=warehouse, bronze_dir=warehouse.parent / "bronze",
+                       parquet_dir=warehouse.parent / "parquet")
+    if action == "init":
+        pipeline.init(isolated)
+        return {"warehouse": str(warehouse), "migracion": 6}
+    if action == "manifest":
+        return pipeline.build_manifest(isolated, corte, Path(output))
+    if action == "conciliar":
+        return pipeline.conciliar(isolated)
+    return pipeline.status(isolated)
+
+
 def hubspot(action: str, warehouse: Path, *, modo: str | None = None, solape_min: int = 15,
             retraso_min: int = 5, output: Path | None = None, plan: Path | None = None, ejecutar: bool = False,
             reproceso: bool = False, cfg: Config | None = None) -> dict[str, Any]:

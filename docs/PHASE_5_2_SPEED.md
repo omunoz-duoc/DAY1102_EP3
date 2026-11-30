@@ -1,6 +1,6 @@
 # Fase 5.2 · Integración digital con el pipeline Speed
 
-**Estado:** diseño aprobado conceptualmente el 29-11-2026. La implementación funcional queda pendiente de aprobación.
+**Estado:** implementada el 29-11-2026 sobre copias aisladas; el commit funcional queda pendiente de revisión. Evidencias en `../DAY1102_EP3-evidencias/fase-5.2-2026-11-29-090bff7/`.
 **Base:** `feature/commercial-intelligence` en `41b059b`, que ya incluye la sincronización con `origin/main` (`9797ad7`).
 
 ## 1. Objetivo
@@ -160,3 +160,62 @@ Las compras 2026 son sintéticas como las ventas que las respaldan. La etiqueta 
 ## 11. Fuera de alcance
 
 Modificar código o tablas de Speed, desplegar en GCP, Gold y Power BI, HubSpot, emitir eventos fuera de copias aisladas del warehouse y atribuir causalidad comercial a la actividad digital.
+
+## 12. Implementación (29-11-2026)
+
+### Componentes
+
+| Componente | Archivo | Detalle |
+|---|---|---|
+| Migración 006 | `sql/intelligence/006.sql` | `int_speed_config`, `int_speed_manifiesto`, `int_web_compra`, `int_web_compra_hist`, `int_web_conciliacion_runs` y las vistas `vw_int_web_poblacion`, `vw_int_web_compra_valida`, `vw_int_web_actividad_2025`, `vw_int_web_interes_2025` y `vw_int_cliente_digital` |
+| Módulo | `src/tnr/ingest/speed.py` | `build_manifest`, `read_manifest` (verifica huellas), `conciliar` (idempotente; con `now` inyectable) y `status` |
+| CLI | `tnr speed init`, `manifest --corte --output`, `conciliar` y `status --warehouse …` | — |
+| Emisor | `tests/fixtures/emisor_tnr26.py` | Solo para pruebas y copias aisladas |
+| Pruebas | `tests/test_speed_integracion.py` | 5 pruebas |
+
+### Configuración
+
+- `TNR_SPEED_STREAM_ID`, `TNR_SPEED_NAMESPACE` y `TNR_SPEED_PREFIJO` (por defecto `TNR26-`, provisional).
+- `TNR_WEB_PENDIENTE_DIAS` (7) y `TNR_WEB_TOLERANCIA_HORAS` (24).
+
+### Decisiones de implementación
+
+- **Conciliación de todas las compras:** se clasifican todos los eventos `purchase`, cada uno con su `poblacion`. Las compras operacionales de Speed (`SIM-…`, que apuntan a ventas de 2025) se concilian, pero nunca entran a `vw_int_web_compra_valida`, que exige `compra_digital_2026`.
+- **Banderas:** `sku_coincide` es NULL cuando la sesión no navegó un producto; no se considera una discrepancia.
+- **IDs del emisor:** `TNR26-DEMO-EVT-…` y `TNR26-DEMO-SES-…`. El navegador declarado es `demo-sintetico`. Nunca emite `checkout_request`.
+- **Protección de las ventanas de Speed:** el receptor de Speed (`_marcar_tardio`) marca para reproceso el minuto de **cualquier** evento nuevo en una ventana cerrada. Por eso el emisor verifica `ctl_ventanas_web` antes de enviar y se detiene si hay coincidencia. Debe coordinarse con Speed.
+- **Muestra:** 20 ventas por mes más la mejor rankeada de cada SKU no cubierto. Resultado: 222 de 14.000 (1,6 %), con 11/11 meses, 45/45 SKU y 18/18 tiendas. Así se ejercitan todos los estados sin generar unos 42.000 eventos.
+- **Métricas por cliente:** `vw_int_cliente_digital` excluye las ventas sin `customer_id`; el total de compras válidas sí las incluye.
+
+### Verificaciones de cierre (copia `spd-f52`)
+
+- **Cobertura de "18 tiendas":** se refiere a `id_tienda`, la **ubicación comercial** de la venta. No es el canal ni la ubicación de despacho.
+  - Las 220 compras válidas son de **canal** Online.
+  - **Ubicación comercial:** 76 compras en T18 (virtual, e-commerce) y 144 en 17 tiendas físicas (`tipo='tienda'`).
+  - **Modalidad:** 155 `despacho` y 65 `retiro_tienda`.
+  - **Ubicación de despacho:** solo 1 de las 220 ventas tiene registro en `vw_int_despachos` (en 2026 hay 80 despachos en total), así que para el resto es desconocida.
+- **Composición de las 220 compras válidas:** son todas de la población `compra_digital_2026`, que la vista exige.
+  - Se parte de las 222 compras vinculadas de la demostración y se restan las 2 con discrepancia (SKU y fecha).
+  - La compra web duplicada no agrega una venta: 220 filas, 220 `id_venta` distintas.
+  - Las 15 compras vinculadas de `operacional_speed` (ventas 2025 del stream `SIM-`) están excluidas.
+  - 13 de las 220 ventas no tienen `customer_id`.
+- **Importes:**
+  - CLP 282.926.077 es **bruto** (Σ cantidad × precio unitario), igual al recálculo desde `vw_int_ventas`.
+  - Esas ventas no tienen notas de crédito (0 en `vw_int_notas_credito`), así que el **neto** también es CLP 282.926.077.
+  - Costo: CLP 187.169.713. Margen bruto: CLP 95.756.364.
+- **Orquestación de pendientes:** la conciliación **no** se dispara sola después del incremental comercial; es un comando independiente e idempotente. Orden operativo: `tnr intelligence incremental` → `tnr speed conciliar`. El incremental no lee Speed, y la conciliación no escribe ventas ni Silver web.
+- **Acceso al origen del simulador** (`simulador/.salidas/base`, `base-replay`, `piloto`, `piloto-validado`): el sistema niega listar la carpeta, abrir `origen.sqlite` e incluso leer la ACL. No se modificaron permisos ni propietarios. Recuperar el acceso requiere intervención de la responsable.
+
+### Comportamiento del receptor de Speed ante ventanas cerradas
+
+- `WebStreamReceiver._process` llama a `_marcar_tardio` por **cada evento nuevo insertado**, sin filtrar por tipo.
+- `_marcar_tardio` hace `UPDATE ctl_ventanas_web SET estado='reproceso_pendiente'` sobre el minuto UTC del evento si ese minuto ya tenía un cierre.
+- **Consecuencia:** un `page_view` o un `purchase` que cae en un minuto cerrado marca la ventana de checkout para reproceso, aunque no altere sus métricas.
+- **Mitigación sin modificar Speed:** el emisor consulta `ctl_ventanas_web` antes de enviar y cancela toda la emisión si algún minuto coincide (probado en `test_emisor_no_toca_ventanas_cerradas_ni_emite_checkout`).
+- **Coordinación:** Speed podría limitar `_marcar_tardio` a `checkout_request`, que es el único tipo que entra al cierre. La decisión es de Speed.
+
+### Limitación
+
+- El origen del simulador tiene acceso restringido, por lo que en la copia real no se ejecutó un incremental.
+- En la copia se demostró una compra `pendiente` y su alerta a los 8 días.
+- La transición `pendiente → vinculada` con el incremental real (`pipeline.publish`) está demostrada en las pruebas automatizadas.

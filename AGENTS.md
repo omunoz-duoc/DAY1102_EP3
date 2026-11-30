@@ -46,6 +46,12 @@ Instrucciones para agentes y personas que retomen este repositorio. Leer antes d
 - No archivar ni eliminar contactos reales de la cuenta.
 - Los contactos preexistentes de la cuenta no se tocan; toda lectura filtra por `tnr_dataset`.
 
+## Foco del proyecto
+
+- El producto final es un dashboard ejecutivo de una sola página en Power BI.
+- No incorporar infraestructura, tecnologías, fuentes ni funcionalidades que no aporten directamente a ese objetivo.
+- Los eventos `TNR26-DEMO-…` son sintéticos de demostración. Nunca presentarlos como conversión, comportamiento ni atribución real.
+
 ## Reglas de datos
 
 - CUT siempre como texto de 5 dígitos.

@@ -203,6 +203,21 @@ La condición decisiva es que el valor exista en `vw_int_clientes`.
   - Si un token aparece en Git, en un log o en un chat, hay que rotarlo de inmediato.
 - **Estado actual:** las claves vigentes quedaron expuestas en la sesión de trabajo del 29-11-2026. **Su rotación queda pendiente por decisión de la responsable del proyecto.**
 
+## Integración digital con Speed (fase 5.2)
+
+El detalle está en [PHASE_5_2_SPEED.md](PHASE_5_2_SPEED.md).
+
+- **Manifiesto:** `tnr-speed-compras.v1` con las ventas Online confirmadas de 2026, sin `customer_id` ni montos.
+- **Conciliación:** propia, contra `vw_int_ventas` (migración 006), con historial de transiciones.
+- **Poblaciones** (nunca se mezclan sin etiqueta): `historico_2025_identificado`, `historico_2025_anonimo`, `compra_digital_2026`, `demo_sintetica` y `operacional_speed`.
+- **Histórico 2025:** solo actividad e intereses verificables por cliente.
+- **Métricas válidas:** `vw_int_web_compra_valida`, que excluye las discrepancias.
+- **Importes:** siempre desde `vw_int_ventas`.
+
+## Objetivo del producto final
+
+Un dashboard ejecutivo de una sola página en Power BI. Toda nueva fuente, tecnología o funcionalidad debe aportar directamente a ese objetivo y a la evaluación de ingeniería de datos: profundidad técnica, calidad, integración, trazabilidad y valor de negocio.
+
 ## Modalidades analíticas
 
 El proyecto admite dos lecturas de las fuentes externas. Cada análisis debe declarar cuál usa.

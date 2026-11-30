@@ -13,7 +13,7 @@ Actualizado al 2026-11-29. La rama es `feature/commercial-intelligence`. Las fas
 | 4.2 Ingestas externas reales | Cerrada | `fase-4.2-2026-11-29-19f8f1a/` |
 | 5.1 HubSpot CRM | Cerrada, con una incidencia corregida (INC-1) | `fase-5.1-conectividad-…`, `fase-5.1-offline-…` y `fase-5.1-real-2026-11-29-667d475/` |
 | Sincronización con `origin/main` | Cerrada (merge `41b059b`) | Ver sección Git |
-| 5.2 Integración digital con Speed | Diseño aprobado conceptualmente; implementación pendiente de aprobación | [PHASE_5_2_SPEED.md](PHASE_5_2_SPEED.md) |
+| 5.2 Integración digital con Speed | Implementada; commit funcional pendiente de revisión | [PHASE_5_2_SPEED.md](PHASE_5_2_SPEED.md) y `fase-5.2-2026-11-29-090bff7/` |
 | Gold comercial y Power BI | Pendiente | — |
 
 ## Resultados verificados
@@ -131,9 +131,27 @@ El bruto es cantidad × precio y no es comparable con la venta neta del baseline
 - Escaneo de 12 commits del historial, staging, archivos versionables y evidencias: 0 coincidencias.
 - **La rotación de las claves vigentes queda pendiente por decisión de la responsable del proyecto.**
 
+### Integración digital con Speed (fase 5.2)
+
+Corrida sobre la copia aislada `simulador/.salidas/spd-f52`. La línea base operacional de Speed se preparó con sus propias funciones: replay del stream y cierre de la ventana 13:00.
+
+| Paso | Resultado |
+|---|---|
+| Manifiesto | 14.000 ventas Online confirmadas 2026. Entrega `fb18c66d…`; la segunda ejecución reutiliza la misma entrega, con el mismo archivo y huella. 0,4 s. |
+| Muestra | 222 ventas (1,6 %): 11/11 meses, 45/45 SKU y 18/18 tiendas. 13 ventas sin cliente. |
+| Emisión `TNR26-DEMO` | 679 eventos: 226 `page_view`, 226 `add_to_cart`, 227 `purchase` y **0 `checkout_request`**. 1 reenvío que Speed registró como `duplicada`. 1,3 s. |
+| Conciliación | 1.281 compras. Estados: 237 vinculadas (222 de demostración + 15 operacionales de Speed), 1 duplicada, 2 inválidas (cancelada y pendiente), 1 pendiente y 1.040 sin referencia (1.039 del histórico + 1 de demostración). 0,4 s. |
+| Casos | SKU discrepante (`0/1/1`) y fecha discrepante (`1/0/1`) quedan vinculados pero excluidos de las compras válidas. La duplicada no suma ingresos. |
+| Reejecución | 0 transiciones. A 8 días: 1 alerta de pendiente y 0 transiciones. |
+| Importes | 220 compras válidas = 220 ventas distintas = CLP 282.926.077, igual al recálculo desde `vw_int_ventas`. Por cliente: 196 clientes, CLP 272.146.067 (se excluyen 13 ventas anónimas). |
+| Histórico 2025 | 3.037 eventos identificados (1.762 clientes) y 1.963 anónimos. 511 eventos con SKU verificable; 448 pares cliente–SKU de interés. Ninguna sesión, conversión ni ingreso. |
+| Poblaciones | `compra_digital_2026` 227, `demo_sintetica` 452, `historico_2025_identificado` 3.037, `historico_2025_anonimo` 1.963 y `operacional_speed` 77. |
+| Speed | `ctl_ventanas_web`, `gold_mart_checkout_minuto`, `gold_checkout_sesiones`, `vw_checkout_provisional` y `serving_checkout_minuto` **idénticos** antes y después. |
+| Conservación | 76.743 ventas (76.641 confirmadas), 3.301 identidades, 200 contactos HubSpot (180 vínculos) y 5.000 eventos históricos, sin cambios. |
+
 ### Regresión y archivos originales
 
-- Pytest principal: 77/77 (53 previas + 6 de fuentes externas + 18 de HubSpot). Simulador: 8/8.
+- Pytest principal: 84/84 (53 previas + 6 de fuentes externas + 18 de HubSpot + 2 de Speed integradas desde main + 5 de la fase 5.2). Simulador: 8/8.
 - Los 16 archivos de `data/` son **binariamente idénticos** al manifiesto `baseline-2026-11-29-32c3d66/inputs-antes.csv`.
 - Contra el blob de Git, 8 difieren solo por la conversión CRLF del checkout (`core.autocrlf=true`). Esa es una equivalencia por normalización, no una modificación.
 
@@ -158,19 +176,23 @@ El bruto es cantidad × precio y no es comparable con la venta neta del baseline
    - **Archivados:** la conciliación periódica no está programada.
    - **Credenciales:** la rotación de las Service Keys vigentes está pendiente por decisión de la responsable del proyecto.
    - **Contactos ajenos:** la cuenta recibe contactos por vías ajenas al pipeline (67 → 68 → 69).
+9. **Speed (fase 5.2):**
+   - **Visibilidad tardía:** el origen del simulador tiene acceso restringido; la transición `pendiente → vinculada` con incremental real solo está demostrada en pruebas.
+   - **Ventanas cerradas:** el receptor de Speed marca para reproceso el minuto de cualquier evento nuevo en una ventana cerrada; el emisor lo evita con una verificación previa.
+   - **Prefijo:** `TNR26-` sigue siendo provisional.
 
 ## Pendientes
 
 - [ ] Push de la rama y PR hacia `main`, cuando se apruebe.
-- [ ] Implementación de la fase 5.2 según [PHASE_5_2_SPEED.md](PHASE_5_2_SPEED.md), tras aprobación.
+- [ ] Commit funcional de la fase 5.2, tras revisar el informe de cierre.
 - [ ] Coordinar con Speed: prefijo `TNR26-`, `stream_id`/namespace, destino de `vw_purchase_web_venta` (sigue limitada a 2025) y exposición pública del dashboard.
 - [ ] Commit de la documentación de sincronización y del diseño 5.2, cuando se apruebe.
 - [ ] Rotar las Service Keys HubSpot (pendiente por decisión de la responsable del proyecto) y revocar la clave de escritura al cerrar el piloto.
 - [ ] Exponer `reconcile_archived` en la CLI y programarlo; deduplicar alertas por contacto.
 - [ ] Revisar en la UI el origen de los contactos ajenos que aparecen en la cuenta.
 - [ ] Decidir la modalidad analítica por defecto del Gold comercial y, si se requiere PIT con geo o censo histórico, documentar las fechas de publicación con evidencia.
-- [ ] Gold comercial: Cliente 360 enriquecido e indicadores de oportunidades.
-- [ ] Dashboard comercial en Power BI.
+- [ ] Gold comercial: Cliente 360 enriquecido e indicadores de oportunidades, como insumo del dashboard.
+- [ ] **Producto final:** dashboard ejecutivo de una sola página en Power BI. No incorporar infraestructura, fuentes ni funcionalidades que no aporten directamente a ese objetivo.
 - [ ] Más adelante: Ticketmaster y eventos culturales; clima por ubicación si se obtienen coordenadas validadas.
 
 ## Comandos reproducibles
