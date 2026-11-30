@@ -11,7 +11,8 @@ Actualizado al 2026-11-29. La rama es `feature/commercial-intelligence`. Las fas
 | 3. Pipeline incremental | Cerrada | `fase-3-2026-11-29-19f8f1a/` |
 | 4.1 Validación de fuentes externas | Cerrada | Informe de la fase; sin carpeta propia |
 | 4.2 Ingestas externas reales | Cerrada | `fase-4.2-2026-11-29-19f8f1a/` |
-| 4.3+ Gold comercial y Power BI | Pendiente | — |
+| 5.1 HubSpot CRM | Cerrada, con una incidencia corregida (INC-1) | `fase-5.1-conectividad-…`, `fase-5.1-offline-…` y `fase-5.1-real-2026-11-29-667d475/` |
+| Gold comercial y Power BI | Pendiente | — |
 
 ## Resultados verificados
 
@@ -75,9 +76,62 @@ El bruto es cantidad × precio y no es comparable con la venta neta del baseline
 
 **Rendimiento:** `verify` tarda entre 3,5 y 5,5 s por corte, con CTE `MATERIALIZED` y el índice `int_estado_venta_pedido`.
 
+### HubSpot CRM (fase 5.1)
+
+**Conectividad (solo lectura):**
+- Las dos Service Keys responden 200 en propiedades, grupos, listado y search.
+- Versiones: `2026-09`, `2026-03` y `v3` funcionan; se usa `2026-09`.
+- Propiedades: 412 estándar, 0 personalizadas y ningún conflicto con las 6 propuestas.
+- Contactos: 67 preexistentes, todos con email. Después hubo 68.
+- `lastmodifieddate` filtra en ms epoch. El filtro por `tnr_dataset` responde 400 hasta que se cree la propiedad.
+- Rate limits informados: 100 cada 10 s, 10 por segundo y 250.000 al día.
+
+**Implementación offline:**
+- Conector, migración 005, full, incremental, watermark, identidad, cuarentena, auditoría y plan del piloto.
+- 14 pruebas nuevas.
+
+**Copia `simulador/.salidas/hs-f51`:**
+- Migración 005 aplicada.
+- Plan de 200 contactos válido contra la maestra real: cohortes 80/50/30/20/20, 180 `customer_id` únicos y existentes, 20 prospectos sin identidad, 10 comunas omitidas, sin campos personales.
+- Determinista: SHA `fd04cd85…`.
+- Dry-run de 9 solicitudes: 1 grupo, 6 propiedades y 2 upserts de 100.
+- `vw_int_clientes` sigue en 3.301.
+
+**Corrida real** (29-11-2026 local / 30-11 UTC; escrituras autorizadas, siempre con la clave `SEED`):
+
+| Paso | Resultado |
+|---|---|
+| Siembra | Grupo y 6 propiedades creados (201). 2 batch upsert `COMPLETE`: 200/200 contactos confirmados uno a uno, 200 nuevos, 0 errores, 200 IDs distintos. |
+| Visibilidad | Los 200 contactos visibles en search bajo el retraso de 5 minutos tras 347 s. |
+| Full (tras INC-1 y reproceso) | 200 contactos, **180 vínculos deterministas**, 20 prospectos, 0 contactos externos, 0 duplicados (`hs_object_id`, `contact_key`, `customer_id`), 10 comunas omitidas. |
+| Incremental sin cambios | `omitido`, mismo contenido y misma huella; watermark sin cambios. |
+| 5 cambios controlados | 2 de consentimiento (si→no, no→si), 2 de comuna (Santiago→Temuco, Maipú→Viña del Mar) y 1 de lifecycle (lead→marketingqualifiedlead). Batch `COMPLETE`, 5/5 confirmados, 0 nuevos. |
+| Incremental con cambios | 5 actualizaciones efectivas; revisiones de 200 a 205; watermark de 00:17:00.240Z a 00:23:54.005Z en la misma transacción; identidades intactas. La reejecución quedó `omitido`. |
+| Archivados | Conciliación de solo lectura por 200 IDs conocidos: 0 archivados. |
+| Contactos ajenos | Eran 68 y quedaron 69. Ninguno de los 68 cambió ni desapareció. El nuevo (creado a las 00:17:59Z, sin `tnr_contact_key`) no es atribuible al pipeline. |
+| Conservación | 3.301 identidades; 76.743 ventas, de las cuales 76.641 confirmadas. |
+| Calidad | 0 rechazos. **80 contactos únicos sin comuna:** 10 existentes con la comuna omitida a propósito en el plan (prueba de atributo faltante), 50 altas 2026 (sin comuna en la maestra) y 20 prospectos (sin identidad). **240 filas de alerta acumuladas** = 80 contactos × 3 lotes que normalizaron (full, reproceso e incremental con cambios). |
+| Rendimiento | Upserts de 1,6 s cada uno; resto de llamadas entre 0,4 y 0,6 s; cupo diario restante 249.957 de 250.000. |
+
+**INC-1:**
+- **Qué pasó:** el primer full dejó 50 altas 2026 en cuarentena (`CUSTOMER_ID_FORMATO`).
+- **Causa:** el contrato solo aceptaba `CUS-NNNNNN`, pero las altas 2026 usan `INT-<32 hex>`.
+- **Efecto:** no se creó ningún vínculo incorrecto.
+- **Corrección:**
+  - se aceptan los dos formatos;
+  - la cuarentena se reevalúa al observar el contacto, sin duplicarse;
+  - el fixture usa IDs `INT-`.
+- **Recuperación:** `--reproceso` desde Bronze, sin volver a descargar; las 50 cuarentenas quedaron resueltas.
+
+**Credenciales:**
+- Tokens solo en `.env`.
+- 0 tokens en Bronze, Parquet, warehouse y evidencias de la corrida real.
+- Escaneo de 12 commits del historial, staging, archivos versionables y evidencias: 0 coincidencias.
+- **La rotación de las claves vigentes queda pendiente por decisión de la responsable del proyecto.**
+
 ### Regresión y archivos originales
 
-- Pytest principal: 59/59 (53 previas + 6 de fuentes externas). Simulador: 8/8.
+- Pytest principal: 77/77 (53 previas + 6 de fuentes externas + 18 de HubSpot). Simulador: 8/8.
 - Los 16 archivos de `data/` son **binariamente idénticos** al manifiesto `baseline-2026-11-29-32c3d66/inputs-antes.csv`.
 - Contra el blob de Git, 8 difieren solo por la conversión CRLF del checkout (`core.autocrlf=true`). Esa es una equivalencia por normalización, no una modificación.
 
@@ -93,14 +147,27 @@ El bruto es cantidad × precio y no es comparable con la venta neta del baseline
 5. **Calendario:** curado manualmente (`curado-v1`). No incluye eventos culturales: MNBA quedó como candidato y Ticketmaster requiere autenticación.
 6. **Alcance:** no hay bajas lógicas ni publicaciones de origen distintas de SQLite cerrado.
 7. **Entorno:** el Python global de la máquina de desarrollo no tiene `dash`; se usa `.venv` con `requirements.txt`.
+8. **HubSpot:**
+   - **Archivados:** la conciliación por IDs conocidos solo marca; todavía no tiene comando CLI ni se programa periódicamente. En la corrida real solo se probó con 0 archivados; el caso positivo está cubierto offline.
+   - **409:** la verificación ante un 409 está probada offline; en la corrida real todos los recursos se crearon nuevos (201).
+   - **Scopes:** confirmados por la responsable en la UI; no son verificables por API solo con lecturas.
+   - **Solape:** recibe la ventana completa (200 contactos mientras todo el piloto cae en 15 minutos); los repetidos no tienen efecto.
+   - **Alertas de calidad:** se registran por cada lote normalizado. Las métricas de calidad deben contar contactos únicos (`COUNT(DISTINCT id_registro)`: 80), no filas (240).
+   - **Archivados:** la conciliación periódica no está programada.
+   - **Credenciales:** la rotación de las Service Keys vigentes está pendiente por decisión de la responsable del proyecto.
+   - **Contactos ajenos:** la cuenta recibe contactos por vías ajenas al pipeline (67 → 68 → 69).
 
 ## Pendientes
 
 - [ ] Push de la rama y PR hacia `main`, cuando se apruebe.
+- [ ] Diseño e implementación de la fase 5.2 (integración digital con Speed), tras aprobar la propuesta.
+- [ ] Rotar las Service Keys HubSpot (pendiente por decisión de la responsable del proyecto) y revocar la clave de escritura al cerrar el piloto.
+- [ ] Exponer `reconcile_archived` en la CLI y programarlo; deduplicar alertas por contacto.
+- [ ] Revisar en la UI el origen de los contactos ajenos que aparecen en la cuenta.
 - [ ] Decidir la modalidad analítica por defecto del Gold comercial y, si se requiere PIT con geo o censo histórico, documentar las fechas de publicación con evidencia.
 - [ ] Gold comercial: Cliente 360 enriquecido e indicadores de oportunidades.
 - [ ] Dashboard comercial en Power BI.
-- [ ] Más adelante: HubSpot, Ticketmaster y eventos culturales; clima por ubicación si se obtienen coordenadas validadas.
+- [ ] Más adelante: Ticketmaster y eventos culturales; clima por ubicación si se obtienen coordenadas validadas.
 
 ## Comandos reproducibles
 
@@ -114,6 +181,14 @@ tnr external ingest clima      --warehouse $W --corte 2026-11-28 [--solape 21]
 tnr external ingest geo        --warehouse $W --reproceso   # republica desde Bronze, verificando huellas
 tnr external verify --warehouse $W --corte 2026-11-29
 
+H=simulador/.salidas/hs-f51/warehouse.sqlite      # tokens: solo en .env (ver .env.example)
+tnr hubspot init   --warehouse $H
+tnr hubspot plan   --warehouse $H --output simulador/.salidas/hs-f51/plan-piloto.json
+tnr hubspot seed   --plan simulador/.salidas/hs-f51/plan-piloto.json              # dry-run, sin red
+tnr hubspot seed   --plan ... --ejecutar                                         # SOLO con aprobación
+tnr hubspot ingest full|incremental --warehouse $H [--solape-min 15 --retraso-min 5]
+tnr hubspot status --warehouse $H
+
 tnr intelligence init        --warehouse <nuevo> --reference <warehouse baseline>
 tnr intelligence full        --warehouse <w> --source <origen.sqlite> [--manifest ...]
 tnr intelligence incremental --warehouse <w> --source <origen.sqlite>
@@ -124,14 +199,15 @@ tnr intelligence export      --warehouse <w> [--run-id <id>]
 
 ## Git
 
-Commits locales sobre `19f8f1a`, sin push ni merge. Cada estado se validó con sus pruebas antes del commit.
+Commits locales sobre `19f8f1a`, sin push ni merge (fases 2 a 5.1). Cada estado se validó con sus pruebas antes del commit.
 
 | Commit | Mensaje | Contenido | Pruebas |
 |---|---|---|---|
 | `1cedc0b` | `feat(simulador): origen transaccional sintético 2026` | `simulador/` (13 archivos) | 46 + 8 |
 | `5432df4` | `feat(intelligence): pipeline incremental y Silver unificada 2025–2026` | `sql/intelligence/001–003`, `intelligence*.py`, `test_intelligence_ingest.py`, parte `intelligence` de `cli.py` y `tasks.py` | 53 + 8 |
 | `7622979` | `feat(external): ingestas oficiales versionadas y verificación PIT` | `004.sql`, `external.py`, `test_external.py`, `batch.py`, parte `external` de `cli.py` y `tasks.py` | 59 + 8 |
-| (siguiente) | `docs: contexto, estado y guía de agentes` | `AGENTS.md`, `docs/` | sin cambio de código |
+| `667d475` | `docs: contexto, estado y guía de agentes` | `AGENTS.md`, `docs/` | sin cambio de código |
+| (este commit) | `feat(hubspot): integrate CRM with incremental ingestion and identity resolution` | `hubspot.py`, `005.sql`, `test_hubspot.py`, `.env.example`, la parte HubSpot de `cli.py` y `tasks.py`, `.gitignore`, `AGENTS.md` y `docs/` | 77 + 8 |
 
 - **Ignorados (nunca versionados):** `.venv/`, `simulador/.salidas/`, `*.sqlite*`, `data/bronze/`, `data/parquet/` y credenciales.
 - **Evidencias:** quedan fuera del repositorio, en `../DAY1102_EP3-evidencias/`.

@@ -127,6 +127,41 @@ def external(action: str, warehouse: Path, *, source: str | None = None, corte: 
     return pipeline.ingest(isolated, instance, reproceso=reproceso)
 
 
+def hubspot(action: str, warehouse: Path, *, modo: str | None = None, solape_min: int = 15,
+            retraso_min: int = 5, output: Path | None = None, plan: Path | None = None, ejecutar: bool = False,
+            reproceso: bool = False, cfg: Config | None = None) -> dict[str, Any]:
+    """Fase 5.1. Las credenciales solo se leen del entorno (o de .env en la raíz, sin sobrescribir)."""
+    import json
+    from dataclasses import replace
+    from pathlib import Path
+    from sqlalchemy import text
+    from tnr.ingest import hubspot as pipeline
+
+    base = cfg or Config.from_env()
+    pipeline.load_env_file(base.root / ".env")
+    if action == "seed":
+        document = json.loads(Path(plan).read_text(encoding="utf-8"))
+        return pipeline.seed(document, ejecutar=ejecutar)
+    warehouse = Path(warehouse).resolve(strict=True)
+    isolated = replace(base, warehouse_path=warehouse, bronze_dir=warehouse.parent / "bronze",
+                       parquet_dir=warehouse.parent / "parquet")
+    if action == "init":
+        pipeline.init(isolated)
+        return {"warehouse": str(warehouse), "migracion": 5}
+    if action == "status":
+        return pipeline.status(isolated)
+    if action == "plan":
+        document = pipeline.build_pilot(isolated)
+        with get_engine(isolated.warehouse_path).connect() as conn:
+            master = {r[0] for r in conn.execute(text("SELECT customer_id FROM vw_int_clientes"))}
+        report = pipeline.validate_plan(document, master)
+        target = Path(output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return {"plan": str(target), "sha256": document["sha256"], **report}
+    return pipeline.ingest(isolated, modo, solape_min=solape_min, retraso_min=retraso_min, reproceso=reproceso)
+
+
 def recover_web(cfg: Config | None = None) -> dict[str, Any]:
     from tnr.ingest.web_stream import WebStreamReceiver
     receiver = WebStreamReceiver(cfg or Config.from_env())

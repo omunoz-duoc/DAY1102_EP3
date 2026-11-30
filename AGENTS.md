@@ -24,6 +24,20 @@ Instrucciones para agentes y personas que retomen este repositorio. Leer antes d
 - No versionar SQLite, Parquet, Bronze, `.venv`, `simulador/.salidas/`, credenciales ni datos de fila.
 - Los datos 2026 son **sintéticos**; las fuentes externas son **reales**. Nunca atribuir causalidad comercial a coincidencias entre ambos.
 
+## Credenciales
+
+- Los tokens HubSpot viven **solo** en `.env`, que está ignorado. `.env.example` lleva los nombres de las variables sin valores.
+- Se leen del entorno; nunca se reciben por argumentos de CLI ni se imprimen.
+- Nunca deben aparecer en código, logs, excepciones, Bronze, Silver, Parquet, evidencias ni Git.
+- Para comprobar `.env`, inspeccionar solo los nombres de las variables. Si un token se expone, recomendar su rotación (procedimiento en PROJECT_CONTEXT).
+- La clave de lectura (`INGEST`) se usa para la ingesta y la de escritura (`SEED`) solo para la siembra.
+- **No hacer escrituras remotas en HubSpot** (`tnr hubspot seed --ejecutar`, `update_pilot_contacts`) sin aprobación explícita.
+  - Ya se ejecutaron las escrituras autorizadas para la fase 5.1: siembra del piloto y 5 modificaciones controladas.
+  - Cualquier escritura nueva requiere una aprobación nueva.
+- No hacer intentos de escritura con la clave `INGEST`, ni siquiera para comprobar un 403.
+- No archivar ni eliminar contactos reales de la cuenta.
+- Los contactos preexistentes de la cuenta no se tocan; toda lectura filtra por `tnr_dataset`.
+
 ## Reglas de datos
 
 - CUT siempre como texto de 5 dígitos.

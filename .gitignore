@@ -13,6 +13,8 @@ warehouse.sqlite*
 # Variables de entorno y credenciales locales
 .env
 .env.*
+*.env
+.envrc
 !.env.example
 .aws/
 credentials.json

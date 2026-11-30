@@ -34,6 +34,24 @@ def build_parser() -> argparse.ArgumentParser:
         elif action == "verify":
             command.add_argument("--corte", required=True)
 
+    hs = sub.add_parser("hubspot", help="HubSpot CRM: piloto sintético (tokens solo por entorno)")
+    hs_actions = hs.add_subparsers(dest="action", required=True)
+    for action in ("init", "ingest", "status", "plan", "seed"):
+        command = hs_actions.add_parser(action)
+        if action != "seed":
+            command.add_argument("--warehouse", type=Path, required=True)
+        if action == "ingest":
+            command.add_argument("modo", choices=("full", "incremental"))
+            command.add_argument("--solape-min", type=int, default=15)
+            command.add_argument("--retraso-min", type=int, default=5)
+            command.add_argument("--reproceso", action="store_true")
+        elif action == "plan":
+            command.add_argument("--output", type=Path, required=True)
+        elif action == "seed":
+            command.add_argument("--plan", type=Path, required=True)
+            command.add_argument("--ejecutar", action="store_true",
+                                 help="Escritura remota real. Sin esta bandera es dry-run, sin red.")
+
     intelligence = sub.add_parser("intelligence", help="Adquisición comercial desde el simulador")
     actions = intelligence.add_subparsers(dest="action", required=True)
     for action in ("init", "full", "incremental", "backfill", "replay", "export"):
@@ -102,6 +120,18 @@ def main(argv: list[str] | None = None) -> int:
             _print(tasks.external(**{k: v for k, v in vars(args).items() if k != "cmd"}))
         except (OSError, ValueError, KeyError, AcquisitionError, SQLAlchemyError) as exc:
             print(f"External: {exc}", file=sys.stderr)
+            return 1
+        return 0
+    if args.cmd == "hubspot":
+        from sqlalchemy.exc import SQLAlchemyError
+        from tnr.ingest.external import AcquisitionError
+
+        arguments = {k: v for k, v in vars(args).items() if k != "cmd"}
+        arguments.setdefault("warehouse", None)
+        try:
+            _print(tasks.hubspot(**arguments))
+        except (OSError, ValueError, KeyError, AcquisitionError, SQLAlchemyError) as exc:
+            print(f"HubSpot: {exc}", file=sys.stderr)
             return 1
         return 0
     if args.cmd == "intelligence":

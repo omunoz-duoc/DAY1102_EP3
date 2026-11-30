@@ -26,6 +26,7 @@ fuentes oficiales ──▶ tnr external ingest ──▶ Bronze + silver_ext_* 
                          tnr external verify (conservación y cobertura; no materializa mart)
                                               ▼
                          [pendiente] Gold comercial ─▶ Power BI
+HubSpot (contactos sintéticos) ──▶ tnr hubspot ingest full|incremental ──▶ Bronze + silver_hs_* + ident_hubspot_customer
 ```
 
 Arquitectura Medallion sobre SQLite + SQLAlchemy; Parquet (PyArrow) como snapshot y outbox. Cada lote queda en `etl_runs` con `run_id`, SHA-256 y estado (`exitoso`, `omitido`, `fallido`, `reemplazado`). Los rechazos van a `etl_rechazos`, con referencia a Bronze.
@@ -68,6 +69,139 @@ Todas las tablas llevan `run_id` en la PK. Cada lote es un snapshot versionado; 
 **Fallo externo:** el lote queda `fallido` en `etl_runs` y el último snapshot válido no se toca.
 
 **Clima incremental:** el lote empieza en la última fecha publicada menos `--solape` días (21 por defecto) y avanza hasta `--corte`. Los días incompletos se rechazan y se vuelven a pedir en la corrida siguiente.
+
+## HubSpot CRM (fase 5.1)
+
+`src/tnr/ingest/hubspot.py` y `sql/intelligence/005.sql`. Es un CRM externo real, con contactos **exclusivamente sintéticos** del piloto `tnr-hubspot-piloto-v1`.
+
+### Cuenta y API
+
+- **Cuenta:** HubSpot Free CRM, de uso académico exclusivo.
+- **Contactos preexistentes:** al 29-11-2026 la cuenta tenía 67 a 68 contactos creados en el onboarding. **No se modifican ni se ingieren:** toda lectura filtra en origen con `tnr_dataset = tnr-hubspot-piloto-v1`, y la normalización rechaza como `FUERA_DE_DATASET` cualquier fila que se cuele.
+- **API:** versión `2026-09`, configurable con `TNR_HUBSPOT_API_VERSION`. Se validaron en vivo `2026-09`, `2026-03` y `v3`. La versión v3 deja de tener soporte en septiembre de 2027.
+- **Endpoints:**
+  - lectura: `POST /crm/objects/{v}/contacts/search`;
+  - siembra: `POST /crm/properties/{v}/contacts[/groups]` y `POST /crm/objects/{v}/contacts/batch/upsert` con `idProperty=tnr_contact_key`.
+
+### Propiedades del grupo `technova`
+
+| Propiedad | Tipo | Notas |
+|---|---|---|
+| `tnr_contact_key` | texto | **Única** (`TNRSYN-` + 16 hex). Es la llave de upsert idempotente. |
+| `tnr_customer_id` | texto | **No única**. Es el `customer_id` maestro declarado. |
+| `tnr_cohorte` | enumeración | existente_activo, existente_inactivo, nuevo_comprador, nuevo_sin_compra, prospecto |
+| `tnr_consentimiento_publicidad` | enumeración | si, no, sin_registro |
+| `tnr_comuna` | texto | — |
+| `tnr_dataset` | texto | Identifica el piloto sintético. |
+
+**Minimización:** la ingesta solo solicita esas propiedades, `lifecyclestage`, `createdate`, `lastmodifieddate`, `hs_object_id` y `hs_merged_object_ids`. Nunca pide nombre, email ni teléfono.
+
+### Bronze y Silver
+
+- **Bronze** (`ext_hubspot/<fecha>/<run_id>/`):
+  - `pagina-NNNN.json`: respuesta original;
+  - `solicitud-NNNN.json`: método, ruta, cuerpo, HTTP, tiempo, intento y headers de rate limit, **sin `Authorization`**;
+  - `ventana.json`: modo, rango, watermark previo y subventanas;
+  - `contenido.json`: base de la huella de idempotencia.
+- **Silver:**
+
+| Tabla | Grano | Contenido |
+|---|---|---|
+| `silver_hs_contacto` | `hs_object_id` | Estado vigente. |
+| `silver_hs_revision` | (`hs_object_id`, `lastmodifieddate`, `sha`) | Historial: insertado, actualizado, tardío o conflicto de marca. |
+| `ident_hubspot_customer` | `hs_object_id` | Mapa estable; `customer_id` es único. |
+| `hs_cuarentena` | — | Vínculos no resueltos. |
+| `hs_watermark` | — | Watermark del incremental. |
+
+- **Auditoría:** usa `etl_runs`, `etl_rechazos`, `etl_revision` y `etl_alertas_calidad` del framework.
+
+### Carga full e incremental
+
+- **Full:** search sobre [epoch, ahora − retraso].
+- **Incremental:** search sobre [watermark − solape, ahora − retraso]; por defecto el solape es de 15 minutos y el retraso de 5.
+- **Detalles comunes:**
+  - filtros de `lastmodifieddate` en milisegundos epoch (validado en vivo);
+  - orden ascendente y páginas de 200;
+  - si una ventana supera 10.000 resultados, se divide en mitades.
+- **Watermark:** es el máximo `lastmodifieddate` publicado y avanza en la misma transacción que Silver.
+- **Deduplicación:**
+  - dentro de un lote se conserva la marca más reciente;
+  - si llega igual marca e igual `sha`, la fila no tiene efecto;
+  - una marca anterior queda como `tardio`;
+  - igual marca con contenido distinto va a revisión.
+- **Recálculos internos de HubSpot:** si llega una marca nueva con el mismo `sha`, solo avanza `lastmodifieddate`; no cuenta como actualización efectiva ni genera revisión.
+- **Archivados:** search no los devuelve. `reconcile_archived` hace una conciliación de solo lectura por IDs conocidos:
+  - lee `GET contacts?archived=true` pidiendo solo propiedades `tnr_*`;
+  - marca `archivado=1` en los contactos del piloto y registra la revisión `ARCHIVADO_HUBSPOT`, conservando el vínculo;
+  - descarta los IDs ajenos sin guardarlos.
+  - Todavía no tiene un comando en la CLI.
+
+### Identidad
+
+Determinista por `tnr_customer_id`. HubSpot **nunca crea ni reasigna** un `customer_id`.
+
+Formatos válidos de la maestra:
+- `CUS-NNNNNN`: identidades 2025;
+- `INT-<32 hex>`: altas 2026 asignadas por `intelligence`.
+
+La condición decisiva es que el valor exista en `vw_int_clientes`.
+
+| Caso | Resultado |
+|---|---|
+| Existe en `vw_int_clientes` y está libre | `determinista` |
+| Vacío | `prospecto_sin_identidad` |
+| Formato inválido o desconocido en la maestra | `cuarentena`. Se reevalúa cada vez que se observa el contacto, incluido `--reproceso` desde Bronze, y se marca `resuelta` al vincularse. No se duplican cuarentenas pendientes. |
+| El contacto ya estaba vinculado y declara otro valor o nada | `conflicto`: se conserva el vínculo previo y va a revisión |
+| El `customer_id` ya está vinculado a otro contacto | `conflicto` (`CUSTOMER_ID_COMPARTIDO`) |
+| Merges de HubSpot (`hs_merged_object_ids`) | Revisión `FUSION_HUBSPOT` |
+
+### Consentimiento y atributos faltantes
+
+- La API de Communication Preferences identifica al contacto por email, así que no aplica a contactos sin email.
+- El consentimiento viaja en `tnr_consentimiento_publicidad`. Si falta o es inválido se registra `sin_registro` con alerta de calidad; **nunca se presume consentimiento**.
+- Los atributos faltantes quedan NULL con alerta `ATRIBUTO_FALTANTE`.
+
+### Errores
+
+- **Throttling local:** 80 llamadas cada 10 s y 4 por segundo en search. El límite real de la cuenta es 100 cada 10 s, 10 por segundo y 250.000 al día.
+- **429, 5xx y errores de red:** backoff exponencial con jitter, respetando `Retry-After`, hasta 5 intentos.
+- **423:** espera de 2 s.
+- **400, 401, 403 y 404:** fallo inmediato, sin reintento.
+- **Cupo diario:** si `Daily-Remaining` baja de 1.000, la corrida se detiene.
+- **Al fallar,** el lote queda `fallido` y no se modifican Silver, el watermark ni Bronze.
+
+### Piloto (`tnr hubspot plan` / `seed`)
+
+- 200 contactos deterministas, tomados de la maestra con la semilla `tnr-hubspot-piloto-v1`.
+- "Activo" significa tener una compra confirmada en 2026 hasta el 28-11-2026.
+- El consentimiento y la comuna se copian de la maestra. Las altas 2026 no tienen ninguno de los dos, y hay 10 comunas omitidas a propósito.
+- `firstname` y `lastname` son ficticios ("Contacto" / "Sintético NNN"); sin email ni teléfono.
+- `seed` es dry-run sin red por defecto. La escritura real exige `--ejecutar` y la clave de escritura.
+- **Controles de la siembra:**
+  - antes de escribir verifica la huella del plan;
+  - ante un 409, lee el grupo o la propiedad existente y exige que cumpla el contrato (tipo, `fieldType`, grupo, unicidad y opciones); si no, se detiene;
+  - en cada batch upsert valida el resultado de cada contacto (`tnr_contact_key` → id), también en respuestas 207 con éxito parcial, y reporta los contactos sin confirmar;
+  - la reejecución no duplica, porque el upsert usa la llave única.
+- **Modificaciones controladas** (`update_pilot_contacts`, clave de escritura): solo se pueden cambiar `tnr_consentimiento_publicidad`, `tnr_comuna` y `lifecyclestage`. `tnr_customer_id`, `tnr_dataset` y `tnr_cohorte` están bloqueados. La clave `INGEST` nunca escribe.
+
+### Credenciales HubSpot
+
+- **Dos Service Keys:**
+  - `TNR_HUBSPOT_INGEST_TOKEN`, de solo lectura, con `crm.objects.contacts.read` y `crm.schemas.contacts.read`;
+  - `TNR_HUBSPOT_SEED_TOKEN`, de escritura, solo para la siembra; se revoca al cerrar el piloto.
+- **Ubicación:** solo en `.env` (ignorado junto con `.env.*`, `*.env` y `.envrc`). `.env.example` lleva los nombres sin valores. `tasks.hubspot` carga `.env` en el entorno **sin sobrescribir** variables existentes. No hay argumentos de CLI para tokens.
+- **Protección:**
+  - los mensajes de error enmascaran el token y `repr` del cliente muestra `***`;
+  - Bronze excluye los headers de autenticación;
+  - una prueba recorre Bronze, Parquet y SQLite buscando el token.
+- **Rotación futura:**
+  1. En HubSpot (Development → Keys → Service keys), rotar la clave. La rotación manual da 7 días de gracia; también existe rotación automática cada 3, 6 o 12 meses.
+  2. Reemplazar el valor en `.env` local.
+  3. Ejecutar una lectura de verificación, por ejemplo `tnr hubspot status` y una ingesta incremental.
+  4. Confirmar que no hay tokens en el repositorio ni en el historial; el escaneo está en PROJECT_STATUS.
+  5. Revocar la clave anterior antes de que termine la gracia.
+  - Si un token aparece en Git, en un log o en un chat, hay que rotarlo de inmediato.
+- **Estado actual:** las claves vigentes quedaron expuestas en la sesión de trabajo del 29-11-2026. **Su rotación queda pendiente por decisión de la responsable del proyecto.**
 
 ## Modalidades analíticas
 
@@ -112,4 +246,7 @@ El proyecto admite dos lecturas de las fuentes externas. Cada análisis debe dec
 | Calendario curado con evidencia archivada, no scraping | Las páginas CCS no tienen estructura estable; la evidencia HTML queda en Bronze. |
 | Alias geográficos por nombre normalizado, marcados `candidata` | No hay direcciones validadas; no se asume la ubicación de una tienda. |
 | `verify` diagnostica sin materializar | Gold queda para una fase posterior. |
-| Ticketmaster, MNBA y HubSpot no integrados | Ticketmaster pendiente de autenticación; los demás quedan fuera del alcance actual. |
+| Ticketmaster y MNBA no integrados | Ticketmaster pendiente de autenticación; MNBA fuera del alcance actual. |
+| HubSpot: solo `tnr_contact_key` es única; `tnr_customer_id` es una propiedad normal | La unicidad en HubSpot es irreversible. Los duplicados de `customer_id` se detectan en Silver como conflicto. |
+| HubSpot: filtro en origen por `tnr_dataset` | Los contactos preexistentes de la cuenta no se leen ni se modifican. |
+| HubSpot: los prospectos no reciben `customer_id` | La identidad maestra no se crea desde el CRM. |
