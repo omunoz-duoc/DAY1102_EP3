@@ -13,7 +13,8 @@ Actualizado al 2026-11-29. La rama es `feature/commercial-intelligence`. Las fas
 | 4.2 Ingestas externas reales | Cerrada | `fase-4.2-2026-11-29-19f8f1a/` |
 | 5.1 HubSpot CRM | Cerrada, con una incidencia corregida (INC-1) | `fase-5.1-conectividad-…`, `fase-5.1-offline-…` y `fase-5.1-real-2026-11-29-667d475/` |
 | Sincronización con `origin/main` | Cerrada (merge `41b059b`) | Ver sección Git |
-| 5.2 Integración digital con Speed | Implementada; commit funcional pendiente de revisión | [PHASE_5_2_SPEED.md](PHASE_5_2_SPEED.md) y `fase-5.2-2026-11-29-090bff7/` |
+| 5.2 Integración digital con Speed | Cerrada (`e2f62b4`) | [PHASE_5_2_SPEED.md](PHASE_5_2_SPEED.md) y `fase-5.2-2026-11-29-090bff7/` |
+| 5.3 + 5.4 Gold Cliente 360 y RFM | Implementada; commit funcional pendiente de revisión | [PHASE_5_3_5_4_CUSTOMER_360.md](PHASE_5_3_5_4_CUSTOMER_360.md) y `fase-5.3-5.4-2026-11-29-e2f62b4/` |
 | Gold comercial y Power BI | Pendiente | — |
 
 ## Resultados verificados
@@ -149,9 +150,24 @@ Corrida sobre la copia aislada `simulador/.salidas/spd-f52`. La línea base oper
 | Speed | `ctl_ventanas_web`, `gold_mart_checkout_minuto`, `gold_checkout_sesiones`, `vw_checkout_provisional` y `serving_checkout_minuto` **idénticos** antes y después. |
 | Conservación | 76.743 ventas (76.641 confirmadas), 3.301 identidades, 200 contactos HubSpot (180 vínculos) y 5.000 eventos históricos, sin cambios. |
 
+### Gold Cliente 360 y RFM (fases 5.3 + 5.4)
+
+Corrida sobre la copia aislada `simulador/.salidas/c360-f53`. Hay 4 publicaciones: cortes 2025-12-31 y 2026-11-28, en modalidades retrospectiva (predeterminada) y pit. Todas superan los 13 controles, con diferencias de conciliación en 0, en 1,3–1,9 s cada una. Republicar con las mismas entradas da `omitida`.
+
+| Métrica | 2025-12-31 | 2026-11-28 |
+|---|---|---|
+| Población (identidades con alta ≤ corte) | 2.501 (800 altas 2026 excluidas) | 3.301 |
+| Elegibles RFM | 2.500 | 3.219 (81 sin compras + 1 en revisión fuera) |
+| Neto total = identificado + anónimo (CLP) | 48.055.496.260 = 45.657.767.850 + 2.397.728.410 (igual al baseline) | 100.473.163.285 = 95.243.683.510 + 5.229.479.775 |
+| Segmentos | recurrente 1.274, alto_valor 1.010, en_riesgo 216 | alto_valor 1.252, recurrente 671, inactivo 605, en_riesgo 424, nuevo 260, sin_compras 81, ocasional 7 |
+| Oportunidades contactables (retrospectiva) | 64 | 322 |
+
+- **Retrospectiva frente a PIT:** difieren solo en consentimiento, contacto, territorio, HubSpot y la marca de enriquecimiento posterior.
+- **Conservación:** las capas anteriores quedaron intactas.
+
 ### Regresión y archivos originales
 
-- Pytest principal: 84/84 (53 previas + 6 de fuentes externas + 18 de HubSpot + 2 de Speed integradas desde main + 5 de la fase 5.2). Simulador: 8/8.
+- Pytest principal: 94/94 (53 previas + 6 de fuentes externas + 18 de HubSpot + 2 de Speed integradas desde main + 5 de la fase 5.2 + 10 de las fases 5.3 + 5.4). Simulador: 8/8.
 - Los 16 archivos de `data/` son **binariamente idénticos** al manifiesto `baseline-2026-11-29-32c3d66/inputs-antes.csv`.
 - Contra el blob de Git, 8 difieren solo por la conversión CRLF del checkout (`core.autocrlf=true`). Esa es una equivalencia por normalización, no una modificación.
 
@@ -184,14 +200,14 @@ Corrida sobre la copia aislada `simulador/.salidas/spd-f52`. La línea base oper
 ## Pendientes
 
 - [ ] Push de la rama y PR hacia `main`, cuando se apruebe.
-- [ ] Commit funcional de la fase 5.2, tras revisar el informe de cierre.
+- [ ] Commit funcional de las fases 5.3 + 5.4, tras revisar el informe de cierre.
 - [ ] Coordinar con Speed: prefijo `TNR26-`, `stream_id`/namespace, destino de `vw_purchase_web_venta` (sigue limitada a 2025) y exposición pública del dashboard.
 - [ ] Commit de la documentación de sincronización y del diseño 5.2, cuando se apruebe.
 - [ ] Rotar las Service Keys HubSpot (pendiente por decisión de la responsable del proyecto) y revocar la clave de escritura al cerrar el piloto.
 - [ ] Exponer `reconcile_archived` en la CLI y programarlo; deduplicar alertas por contacto.
 - [ ] Revisar en la UI el origen de los contactos ajenos que aparecen en la cuenta.
 - [ ] Decidir la modalidad analítica por defecto del Gold comercial y, si se requiere PIT con geo o censo histórico, documentar las fechas de publicación con evidencia.
-- [ ] Gold comercial: Cliente 360 enriquecido e indicadores de oportunidades, como insumo del dashboard.
+- [ ] Fases 6 + 7 (sin iniciar): consumo de `vw_c360_*` y del Parquet de la publicación retrospectiva 2026-11-28 en el dashboard.
 - [ ] **Producto final:** dashboard ejecutivo de una sola página en Power BI. No incorporar infraestructura, fuentes ni funcionalidades que no aporten directamente a ese objetivo.
 - [ ] Más adelante: Ticketmaster y eventos culturales; clima por ubicación si se obtienen coordenadas validadas.
 

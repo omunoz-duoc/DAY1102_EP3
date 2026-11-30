@@ -214,6 +214,24 @@ El detalle está en [PHASE_5_2_SPEED.md](PHASE_5_2_SPEED.md).
 - **Métricas válidas:** `vw_int_web_compra_valida`, que excluye las discrepancias.
 - **Importes:** siempre desde `vw_int_ventas`.
 
+## Gold Cliente 360 y RFM (fases 5.3 + 5.4)
+
+El detalle está en [PHASE_5_3_5_4_CUSTOMER_360.md](PHASE_5_3_5_4_CUSTOMER_360.md).
+
+- **Grano:** `customer_id` × corte × modalidad × publicación. La población son las identidades con alta ≤ corte.
+- **Publicación:** versionada por huella de contenido (idempotente), con Parquet, conciliación, cobertura, umbrales RFM, cohortes y exclusiones.
+- **Fechas:** se distinguen negocio, disponibilidad y publicación.
+  - **PIT:** no usa enriquecimientos ingeridos después del corte ni reconstruye el consentimiento.
+  - **Retrospectiva:** marca los enriquecimientos posteriores.
+- **RFM** (solo compradores con identidad resuelta):
+  - R por días;
+  - F y M en una ventana de 12 meses, como quintiles por rango con empates compartidos;
+  - segmentos por prioridad;
+  - es descriptivo, no un modelo predictivo de abandono.
+- **Datos excluidos:**
+  - datos personales directos y eventos de demostración;
+  - lectura de resultados sintéticos como descubrimientos de negocio: la retención y la omnicanalidad están fijadas por el simulador.
+
 ## Objetivo del producto final
 
 Un dashboard ejecutivo de una sola página en Power BI. Toda nueva fuente, tecnología o funcionalidad debe aportar directamente a ese objetivo y a la evaluación de ingeniería de datos: profundidad técnica, calidad, integración, trazabilidad y valor de negocio.

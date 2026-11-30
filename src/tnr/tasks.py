@@ -127,6 +127,27 @@ def external(action: str, warehouse: Path, *, source: str | None = None, corte: 
     return pipeline.ingest(isolated, instance, reproceso=reproceso)
 
 
+def c360(action: str, warehouse: Path, *, corte: str | None = None, modalidad: str = "retrospectiva",
+         cfg: Config | None = None) -> dict[str, Any]:
+    """Fases 5.3 + 5.4: Gold Cliente 360 y RFM sobre un warehouse explícito."""
+    from dataclasses import replace
+    from pathlib import Path
+    from tnr.gold import cliente360 as pipeline
+
+    warehouse = Path(warehouse).resolve(strict=True)
+    base = cfg or Config.from_env()
+    isolated = replace(base, warehouse_path=warehouse, bronze_dir=warehouse.parent / "bronze",
+                       parquet_dir=warehouse.parent / "parquet")
+    if action == "init":
+        pipeline.init(isolated)
+        return {"warehouse": str(warehouse), "migracion": 7}
+    if action == "publish":
+        result = pipeline.publish(isolated, corte, modalidad)
+        return {k: v for k, v in result.items() if k != "conciliacion"} | {"conciliacion_diferencias": {
+            k: v for k, v in result.get("conciliacion", {}).items() if k.startswith("diferencia")}}
+    return pipeline.status(isolated)
+
+
 def speed(action: str, warehouse: Path, *, corte: str | None = None, output: Path | None = None,
           cfg: Config | None = None) -> dict[str, Any]:
     """Fase 5.2: manifiesto de compras Online 2026 y conciliación de compras web (lectura de Speed)."""
